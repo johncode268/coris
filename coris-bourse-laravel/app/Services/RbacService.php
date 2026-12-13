@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\Role;
+use App\Models\User;
+
+class RbacService
+{
+    /** @return list<string> */
+    public function permissionsForRole(Role $role): array
+    {
+        $common = [
+            'user.dashboard', 'user.kyc.read', 'user.kyc.submit', 'user.market.read',
+            'user.orders.read', 'user.orders.submit', 'user.portfolio.read',
+            'user.deposits.read', 'user.deposits.start', 'user.withdrawals.read',
+            'user.ledger.read', 'user.settings.read', 'notifications.read',
+        ];
+
+        $staff = [
+            'admin.dashboard.read', 'admin.users.read', 'admin.kyc.read',
+            'admin.kyc.review', 'admin.instruments.read', 'admin.orders.read',
+            'admin.deposits.read', 'admin.withdrawals.read', 'admin.requests.manage',
+            'notifications.read',
+        ];
+
+        return match ($role) {
+            Role::Investor => $common,
+            Role::BackOffice => $staff,
+            Role::Admin => [...$staff, 'admin.transactions.read', 'admin.users.profile.read', 'admin.financial_operations.read'],
+            Role::SuperAdmin => ['*'],
+        };
+    }
+
+    public function hasPermission(User $user, string $permission): bool
+    {
+        $role = $user->role;
+
+        if (! $role instanceof Role) {
+            return false;
+        }
+
+        if ($role === Role::SuperAdmin) {
+            return true;
+        }
+
+        if (in_array($permission, $this->permissionsForRole($role), true)) {
+            return true;
+        }
+
+        if ($role !== Role::Admin) {
+            return false;
+        }
+
+        $grant = $user->permissionGrants()
+            ->where('permission_code', $permission)
+            ->where('enabled', true)
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->first();
+
+        if (! $grant) {
+            return false;
+        }
+
+        if (str_starts_with($permission, 'admin.financial.')) {
+            return $grant->max_amount_xof !== null && $grant->max_amount_xof > 0;
+        }
+
+        return true;
+    }
+
+    public function amountLimit(User $user, string $permission): ?int
+    {
+        if ($user->role === Role::SuperAdmin) {
+            return null;
+        }
+
+        $limit = $user->permissionGrants()
+            ->where('permission_code', $permission)
+            ->where('enabled', true)
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->value('max_amount_xof');
+
+        return $limit === null ? null : (int) $limit;
+    }
+}

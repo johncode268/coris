@@ -1,0 +1,255 @@
+# Déploiement, sauvegarde et restauration
+
+Ce document couvre la mise en service sur un hébergement PHP classique
+(Apache/Nginx + MySQL), l'exploitation courante et les procédures de reprise.
+
+## 1. Prérequis serveur
+
+- PHP 8.2+ (8.3 recommandé) : `openssl`, `mbstring`, `fileinfo`, `pdo_mysql`,
+  `tokenizer`, `xml`, `ctype`, `json`, `curl`, `gd`, `intl`, `zip`.
+- Composer 2.
+- MySQL 8 / MariaDB 10.6+.
+- Node.js 20+ **uniquement pour construire les assets** (pas nécessaire en
+  production si `public/build` est livré).
+- Racine documentaire pointée sur `public/`.
+- HTTPS obligatoire (cookies `Secure`).
+
+## 2. Variables d'environnement critiques
+
+```dotenv
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://portail.coris-bourse.com
+APP_KEY=base64:...                 # php artisan key:generate
+SESSION_DRIVER=database
+SESSION_SECURE_COOKIE=true
+SESSION_SAME_SITE=lax
+LOG_CHANNEL=daily
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_DATABASE=coris_bourse
+DB_USERNAME=coris
+DB_PASSWORD=...
+
+# Clé historique AES-256-GCM (64 caractères hex). Ne pas régénérer sans plan
+# de re-chiffrement : elle protège les documents KYC et destinations de retrait.
+CORIS_APP_KEY=...
+
+MAIL_MAILER=smtp
+MAIL_HOST=...
+MAIL_PORT=587
+MAIL_USERNAME=...
+MAIL_PASSWORD=...
+MAIL_FROM_ADDRESS=no-reply@coris-bourse.com
+MAIL_FROM_NAME="CORIS BOURSE"
+
+# Saspay — serveur uniquement, jamais exposé au front.
+SASPAY_ENABLED=false
+SASPAY_XOF_CONFIRMED=false
+SASPAY_BASE_URL=https://sandbox-api.saspay.me/api/v1
+SASPAY_SECRET_KEY=sk_test_...
+SASPAY_WEBHOOK_SECRET=...
+SASPAY_RETURN_URL=https://portail.coris-bourse.com/investor/kyc
+SASPAY_TIMEOUT_SECONDS=15
+SASPAY_PAYOUT_ENABLED=false
+SASPAY_PAYOUT_FEES_CONFIRMED=false
+
+# Cours BRVM
+CORIS_MARKET_LIVE=true
+CORIS_MARKET_CACHE_SECONDS=300
+CORIS_MARKET_TIMEOUT_SECONDS=8
+```
+
+Règles :
+
+- `SASPAY_ENABLED` et `SASPAY_XOF_CONFIRMED` restent `false` jusqu'à validation
+  du compte marchand et des tests sandbox.
+- Les clés `sk_live_…` ne doivent jamais apparaître dans le dépôt ni dans un
+  bundle JS.
+- `APP_DEBUG=false` en production, sans exception.
+
+## 3. Première mise en service
+
+```bash
+composer install --no-dev --optimize-autoloader
+cp .env.example .env
+php artisan key:generate
+# renseigner .env puis :
+php artisan migrate --force
+php artisan db:seed --force
+php artisan storage:link
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+```
+
+Créer le premier super-administrateur :
+
+```bash
+export CORIS_BOOTSTRAP_SUPER_ADMIN_CONFIRM=CREATE_FIRST_SUPER_ADMIN
+php artisan coris:bootstrap-super-admin \
+  --email=admin@exemple.com \
+  --name="Administrateur Principal" \
+  --country=CI
+unset CORIS_BOOTSTRAP_SUPER_ADMIN_CONFIRM
+```
+
+Le mot de passe temporaire et le secret TOTP sont affichés **une seule fois**.
+
+### Droits fichiers
+
+```bash
+chown -R www-data:www-data storage bootstrap/cache
+chmod -R ug+rwX storage bootstrap/cache
+```
+
+### Serveur web
+
+- **Apache** : le `.htaccess` de `public/` suffit si `AllowOverride All`.
+- **Nginx** :
+
+```nginx
+root /var/www/coris/public;
+index index.php;
+
+location / {
+    try_files $uri $uri/ /index.php?$query_string;
+}
+
+location ~ \.php$ {
+    include fastcgi_params;
+    fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+    fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+}
+```
+
+## 4. Planification et files
+
+Cron unique :
+
+```cron
+* * * * * cd /var/www/coris && php artisan schedule:run >> /dev/null 2>&1
+```
+
+Le planificateur exécute :
+
+- `coris:send-notifications --limit=100` chaque minute ;
+- `coris:verify-audit-chain` chaque jour à 03:15.
+
+Si des jobs Laravel sont introduits, ajouter un worker supervisé :
+
+```ini
+[program:coris-worker]
+command=php /var/www/coris/artisan queue:work --sleep=3 --tries=3 --timeout=120
+autostart=true
+autorestart=true
+user=www-data
+```
+
+## 5. Sauvegarde
+
+### Base de données
+
+```bash
+mysqldump --single-transaction --routines --triggers \
+  -u coris -p coris_bourse | gzip > /backup/coris-db-$(date +%F-%H%M).sql.gz
+```
+
+Fréquence recommandée : quotidienne + avant chaque migration.
+
+### Fichiers
+
+- `storage/app/private/` (documents KYC chiffrés) ;
+- `.env` (coffre de secrets, sauvegarde chiffrée séparée) ;
+- `public/build/` (artefact reproductible, non critique).
+
+```bash
+tar -czf /backup/coris-storage-$(date +%F).tar.gz -C /var/www/coris storage/app/private
+```
+
+Conserver les sauvegardes hors du serveur, chiffrées, avec une rétention
+définie (ex. 30 jours quotidien + 12 mois mensuel).
+
+### Vérification
+
+- Restaurer régulièrement sur un environnement de test.
+- Vérifier `php artisan coris:verify-audit-chain` après restauration.
+- Contrôler que les fichiers KYC se déchiffrent avec le bon `CORIS_APP_KEY`.
+
+## 6. Restauration
+
+```bash
+# 1. Mettre l'application en maintenance
+php artisan down --retry=60
+
+# 2. Restaurer la base
+gunzip -c /backup/coris-db-AAAA-MM-JJ.sql.gz | mysql -u coris -p coris_bourse
+
+# 3. Restaurer les fichiers privés
+tar -xzf /backup/coris-storage-AAAA-MM-JJ.tar.gz -C /var/www/coris
+
+# 4. Vérifier la configuration et les caches
+php artisan config:clear
+php artisan config:cache
+php artisan route:cache
+
+# 5. Contrôler l'intégrité
+php artisan coris:verify-audit-chain
+
+# 6. Remettre en service
+php artisan up
+```
+
+Après restauration : tester une connexion investisseur, l'affichage d'un
+document KYC (compte habilité) et le statut d'un dépôt. Ne jamais « réparer »
+manuellement la table `audit_logs` : une incohérence doit être investiguée.
+
+## 7. Mise à jour applicative
+
+```bash
+php artisan down --retry=60
+git pull --ff-only
+composer install --no-dev --optimize-autoloader
+php artisan migrate --force
+npm ci && npm run build        # si le build n'est pas livré
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+php artisan up
+```
+
+En cas d'échec :
+
+1. revenir au commit/tag précédent ;
+2. restaurer la sauvegarde si la migration n'est pas réversible ;
+3. vider les caches (`config:clear`, `route:clear`, `view:clear`) ;
+4. relancer les vérifications.
+
+## 8. Supervision
+
+- `/api/status` : sonde technique sans session.
+- Journaux : `storage/logs/laravel-*.log` (rotation quotidienne).
+- Surveiller :
+  - `notification_jobs` en `failed` ;
+  - `rate_limit_buckets` anormaux ;
+  - échecs de webhook (`callback_verification_failed`) ;
+  - `coris:verify-audit-chain` en échec ;
+  - espace disque de `storage/`.
+- Alertes : erreurs 5xx, échec de sauvegarde, certificat HTTPS à moins de
+  30 jours.
+
+## 9. Liste de contrôle avant ouverture
+
+- [ ] `.env` de production complet, `APP_DEBUG=false`, HTTPS actif.
+- [ ] `CORIS_APP_KEY` sauvegardée et testée sur un document existant.
+- [ ] Migrations et seed exécutés ; premier super-admin créé ; TOTP vérifié.
+- [ ] Saspay sandbox validé (XOF, webhook signé, statut revérifié) ; clés live
+      installées seulement après recette.
+- [ ] Whitelist IP des payouts configurée côté Saspay (si activés).
+- [ ] Mailer testé ; notifications `sent`.
+- [ ] Sauvegarde base + `storage/app/private` planifiée et restauration testée.
+- [ ] Cron `schedule:run` actif ; vérification d'audit planifiée.
+- [ ] Accès serveur restreints, secrets hors dépôt, journaux sans données
+      sensibles.
+- [ ] Procédure d'incident et contacts partenaires documentés.
