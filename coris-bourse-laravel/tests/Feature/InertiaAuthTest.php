@@ -30,6 +30,25 @@ class InertiaAuthTest extends TestCase
         $this->assertAuthenticatedAs($investor);
     }
 
+    public function test_email_login_is_case_insensitive(): void
+    {
+        $investor = $this->createUser([
+            'email' => 'investisseur@example.test',
+            'password' => 'MotDePasse!2345',
+            'role' => 'investor',
+            'status' => 'active',
+        ]);
+
+        // PostgreSQL compare les chaînes de façon sensible à la casse :
+        // la normalisation doit être faite par l'application, pas par la base.
+        $this->post('/login', [
+            'identifier' => 'Investisseur@Example.Test',
+            'password' => 'MotDePasse!2345',
+        ])->assertRedirect('/investor/dashboard');
+
+        $this->assertAuthenticatedAs($investor);
+    }
+
     public function test_wrong_password_is_rejected_with_a_validation_error(): void
     {
         $investor = $this->createUser([

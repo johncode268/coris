@@ -100,11 +100,12 @@ endpoints `/api/v1/...` (ainsi que leurs alias `.php`) restent inchangés.
 ## Prérequis
 
 - PHP **8.2+** (8.3 recommandé), extensions `openssl`, `mbstring`, `fileinfo`,
-  `pdo`, `pdo_mysql` ou `pdo_sqlite`, `tokenizer`, `xml`, `ctype`, `json`,
-  `curl`, `gd`.
+  `pdo`, `pdo_pgsql` (production) ou `pdo_sqlite` (tests locaux), `tokenizer`,
+  `xml`, `ctype`, `json`, `curl`, `gd`.
 - Composer 2.
 - Node.js 20+ et npm (build des assets React/Inertia).
-- MySQL/MariaDB en production (SQLite accepté pour les tests).
+- PostgreSQL 14+ en production (SQLite uniquement pour le développement local
+  et les tests automatisés).
 - Un serveur web dont la racine documentaire pointe vers `public/`.
 
 ## Installation locale
@@ -116,21 +117,29 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-Renseigner ensuite dans `.env` :
+`.env.example` est configuré pour SQLite (développement local). Renseigner
+ensuite dans `.env` :
 
 ```dotenv
 APP_URL=http://localhost:8000
-DB_CONNECTION=mysql
-DB_DATABASE=coris_bourse
-DB_USERNAME=...
-DB_PASSWORD=...
+DB_CONNECTION=sqlite
 
 # Clé historique de 64 caractères hexadécimaux. Indispensable pour relire les
 # documents KYC et coordonnées de retrait produits par l'ancienne application.
 CORIS_APP_KEY=...
 ```
 
+Pour PostgreSQL, partir de `.env.production.example` et utiliser
+`DB_CONNECTION=pgsql` avec `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`
+et `DB_PASSWORD`.
+
 `CORIS_APP_KEY` doit être une clé hexadécimale de **64 caractères** (32 octets).
+La générer une seule fois, puis la conserver :
+
+```bash
+php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
+```
+
 En production, la fournir via un gestionnaire de secrets, jamais via Git.
 
 Créer la base puis :
@@ -191,9 +200,9 @@ php artisan test
 ```
 
 Les tests utilisent SQLite en mémoire, une clé `CORIS_APP_KEY` de test et le
-mailer `array`. Le fichier `.env.testing` (versionné) fournit ces valeurs par
-défaut ; `phpunit.xml` reste la source de vérité. Aucun `.env` local n'est
-nécessaire pour exécuter la suite.
+mailer `array`. `phpunit.xml` est la source de vérité de ces valeurs : aucun
+`.env` local n'est nécessaire pour exécuter la suite. Le fichier `.env.testing`
+reste optionnel et n'est pas versionné.
 
 Ils couvrent notamment :
 
@@ -257,12 +266,17 @@ valeur inventée.
 1. Pointer la racine web vers `public/` (Apache : le `.htaccess` fourni suffit ;
    Nginx : `try_files $uri $uri/ /index.php?$query_string`).
 2. `composer install --no-dev --optimize-autoloader`.
-3. Renseigner `.env` (production, debug désactivé, secrets hors du dépôt).
+3. Copier `.env.production.example` en `.env`, puis renseigner PostgreSQL,
+   l'URL HTTPS, le SMTP, les secrets Saspay et `CORIS_APP_KEY`
+   (`APP_DEBUG=false` obligatoire).
 4. `php artisan migrate --force`.
-5. `php artisan config:cache && php artisan route:cache`.
-6. Configurer le worker de queue si des notifications asynchrones sont
+5. `php artisan storage:link` si des fichiers publics sont ajoutés.
+6. `php artisan config:cache && php artisan route:cache && php artisan view:cache`.
+7. Créer le premier super-administrateur (`coris:bootstrap-super-admin`).
+8. Configurer le worker de queue si des notifications asynchrones sont
    activées : `php artisan queue:work`.
-7. Planifier `php artisan schedule:work` ou le cron Laravel standard.
+9. Planifier `php artisan schedule:run` chaque minute (cron Laravel standard).
+10. Vérifier `php artisan coris:verify-audit-chain` et la sonde `/api/status`.
 
 ## Documentation
 

@@ -21,41 +21,41 @@ import SiteHeader from '../Components/SiteHeader';
 
 const NAV = {
     investor: [
-        ['dashboard', 'Tableau de bord', Dashboard],
-        ['market', 'Marché BRVM', Chart],
-        ['orders', 'Mes ordres', Orders],
-        ['portfolio', 'Portefeuille', TrendingUp],
-        ['deposits', 'Dépôts', Download],
-        ['withdrawals', 'Retraits', Wallet],
-        ['ledger', 'Grand livre', Document],
-        ['kyc', 'Vérification KYC', ShieldCheck],
-        ['settings', 'Mon compte', Settings],
-        ['notifications', 'Notifications', Mail],
+        ['dashboard', 'Tableau de bord', Dashboard, 'user.dashboard'],
+        ['market', 'Marché BRVM', Chart, 'user.market.read'],
+        ['orders', 'Mes ordres', Orders, 'user.orders.read'],
+        ['portfolio', 'Portefeuille', TrendingUp, 'user.portfolio.read'],
+        ['deposits', 'Dépôts', Download, 'user.deposits.read'],
+        ['withdrawals', 'Retraits', Wallet, 'user.withdrawals.read'],
+        ['ledger', 'Grand livre', Document, 'user.ledger.read'],
+        ['kyc', 'Vérification KYC', ShieldCheck, 'user.kyc.read'],
+        ['settings', 'Mon compte', Settings, 'user.settings.read'],
+        ['notifications', 'Notifications', Mail, 'notifications.read'],
     ],
     admin: [
-        ['dashboard', 'Vue d’ensemble', Dashboard],
-        ['kyc', 'Dossiers KYC', ShieldCheck],
-        ['users', 'Utilisateurs', Users],
-        ['instruments', 'Instruments', Chart],
-        ['orders', 'Ordres', Orders],
-        ['deposits', 'Dépôts', Download],
-        ['withdrawals', 'Retraits', Wallet],
-        ['transactions', 'Opérations financières', Wallet],
-        ['ledger', 'Grand livre', Document],
-        ['audit', 'Journal d’audit', Audit],
-        ['settings', 'Paramètres', Settings],
-        ['staff', 'Personnel', Building],
-        ['notifications', 'Notifications', Mail],
+        ['dashboard', 'Vue d’ensemble', Dashboard, 'admin.dashboard.read'],
+        ['kyc', 'Dossiers KYC', ShieldCheck, 'admin.kyc.read'],
+        ['users', 'Utilisateurs', Users, 'admin.users.read'],
+        ['instruments', 'Instruments', Chart, 'admin.instruments.read'],
+        ['orders', 'Ordres', Orders, 'admin.orders.read'],
+        ['deposits', 'Dépôts', Download, 'admin.deposits.read'],
+        ['withdrawals', 'Retraits', Wallet, 'admin.withdrawals.read'],
+        ['transactions', 'Opérations financières', Wallet, 'admin.financial_operations.read'],
+        ['ledger', 'Grand livre', Document, 'admin.transactions.read'],
+        ['audit', 'Journal d’audit', Audit, 'super.audit.read'],
+        ['settings', 'Paramètres', Settings, 'super.settings.read'],
+        ['staff', 'Personnel', Building, 'super.staff.read'],
+        ['notifications', 'Notifications', Mail, 'notifications.read'],
     ],
     'super-admin': [
-        ['dashboard', 'Vue globale', Dashboard],
-        ['users', 'Utilisateurs', Users],
-        ['staff', 'Personnel', Building],
-        ['permissions', 'Permissions', Key],
-        ['transactions', 'Opérations', Wallet],
-        ['audit', 'Journal d’audit', Audit],
-        ['settings', 'Paramètres globaux', Settings],
-        ['notifications', 'Notifications', Mail],
+        ['dashboard', 'Vue globale', Dashboard, 'super.dashboard.read'],
+        ['users', 'Utilisateurs', Users, 'super.users.read'],
+        ['staff', 'Personnel', Building, 'super.staff.read'],
+        ['permissions', 'Permissions', Key, 'super.permissions.read'],
+        ['transactions', 'Opérations', Wallet, 'super.finance.read'],
+        ['audit', 'Journal d’audit', Audit, 'super.audit.read'],
+        ['settings', 'Paramètres globaux', Settings, 'super.settings.read'],
+        ['notifications', 'Notifications', Mail, 'notifications.read'],
     ],
 };
 
@@ -82,7 +82,11 @@ export default function PortalLayout({
 }) {
     const { auth, flash } = usePage().props;
     const user = auth?.user;
-    const entries = NAV[section] ?? NAV.investor;
+    const permissions = user?.permissions ?? [];
+    // Le menu ne propose que les pages réellement autorisées pour le rôle.
+    const can = (permission) =>
+        permissions.includes('*') || permissions.includes(permission);
+    const entries = (NAV[section] ?? NAV.investor).filter((entry) => can(entry[3]));
 
     return (
         <>

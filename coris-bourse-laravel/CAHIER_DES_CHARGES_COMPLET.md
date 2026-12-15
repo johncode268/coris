@@ -139,7 +139,7 @@ Un rôle « gestionnaire de trésorerie » distinct n’est pas établi par le m
 
 ## 2.4 État de référence du projet
 
-Le dépôt contient une application monolithique Laravel (PHP 8.3) servie par un runtime PHP classique, une interface React rendue par Inertia.js et compilée par Vite, des styles Tailwind CSS, des migrations Eloquent/MySQL (SQLite pour les tests), des services métier dédiés et des adaptateurs de fournisseurs. Il ne contient plus de cible Supabase, Vercel ou TypeScript : ces références ont été retirées du cahier des charges car elles ne correspondent pas à l’architecture livrée.
+Le dépôt contient une application monolithique Laravel (PHP 8.3) servie par un runtime PHP classique, une interface React rendue par Inertia.js et compilée par Vite, des styles Tailwind CSS, des migrations Eloquent/PostgreSQL (SQLite pour les tests), des services métier dédiés et des adaptateurs de fournisseurs. Il ne contient plus de cible Supabase, Vercel ou TypeScript : ces références ont été retirées du cahier des charges car elles ne correspondent pas à l’architecture livrée.
 
 L’application historique PHP/MySQL demeure une source fonctionnelle et de données. La migration vers le schéma Laravel est réalisée pour les entités du portail (comptes, KYC, dépôts, retraits, ordres, grand livre, audit, permissions, paramètres, notifications) ; le rapprochement des données de production historiques reste à planifier avant mise en service.
 
@@ -314,7 +314,7 @@ Les services métier sont séparés par domaine (`AuthService`, `KycService`, `A
 
 ## 6.2 Base de données et API
 
-Le modèle de données couvre profils, rôles, OTP, KYC, instruments, cotations, dépôts, retraits, ordres, exécutions, grand livre, permissions, paramètres, journaux d’audit, événements de paiement et files de notification. Les migrations Eloquent sont la source de vérité du schéma ; MySQL est la cible de production et SQLite est utilisé pour les tests automatisés.
+Le modèle de données couvre profils, rôles, OTP, KYC, instruments, cotations, dépôts, retraits, ordres, exécutions, grand livre, permissions, paramètres, journaux d’audit, événements de paiement et files de notification. Les migrations Eloquent sont la source de vérité du schéma ; PostgreSQL est la cible de production et SQLite est utilisé pour le développement local et les tests automatisés.
 
 Les API sont versionnées sous `/api/v1`, authentifiées par session et protégées par CSRF. Les alias `.php` sont conservés comme conventions d’URL et routés vers les contrôleurs Laravel ; ils n’exécutent aucun script PHP autonome. Les vues de lecture passent par une liste blanche (`DataController::ACCESS`) et un contrôle de permission côté serveur. Les écritures utilisent des clés d’idempotence et les callbacks fournisseurs sont vérifiés côté serveur avant toute évolution de statut.
 
@@ -395,11 +395,11 @@ Les engagements chiffrés de performance, volumétrie, disponibilité et reprise
 
 ## 10.1 Environnements
 
-Prévoir au minimum des environnements de développement, préproduction et production, chacun disposant de son hébergement PHP, de sa base de données MySQL, de ses secrets, de ses URL de retour, de son stockage privé KYC et de ses fournisseurs isolés.
+Prévoir au minimum des environnements de développement, préproduction et production, chacun disposant de son hébergement PHP, de sa base de données PostgreSQL, de ses secrets, de ses URL de retour, de son stockage privé KYC et de ses fournisseurs isolés.
 
 ## 10.2 Hébergement et configuration
 
-L’application s’exécute sur un hébergement PHP compatible Laravel 12 (PHP-FPM/Nginx ou Apache), avec une base MySQL, un disque privé pour les documents KYC et, si nécessaire, Redis pour le cache et les files. Le frontend React est compilé par Vite en amont du déploiement et servi comme assets statiques. La configuration doit inclure les URL autorisées, variables d’environnement, secrets fournisseurs, règles de stockage, migrations et sauvegardes. Aucun déploiement Vercel ni projet Supabase n’est requis.
+L’application s’exécute sur un hébergement PHP compatible Laravel 12 (PHP-FPM/Nginx ou Apache), avec une base PostgreSQL, un disque privé pour les documents KYC et, si nécessaire, Redis pour le cache et les files. Le frontend React est compilé par Vite en amont du déploiement et servi comme assets statiques. La configuration doit inclure les URL autorisées, variables d’environnement, secrets fournisseurs, règles de stockage, migrations et sauvegardes. Aucun déploiement Vercel ni projet Supabase n’est requis.
 
 ## 10.3 Migration et mise en production
 

@@ -42,8 +42,14 @@ class AuthService
             return ['ok' => false, 'limited' => true];
         }
 
+        // Les e-mails sont stockés en minuscules. PostgreSQL compare les chaînes
+        // de façon sensible à la casse (contrairement à SQLite), donc on
+        // normalise l'identifiant avant la recherche pour que la connexion reste
+        // insensible à la casse quel que soit le SGBD.
+        $email = str_contains($identifier, '@') ? strtolower($identifier) : null;
+
         $user = User::query()
-            ->where('email', $identifier)
+            ->where('email', $email ?? $identifier)
             ->orWhere('username', $identifier)
             ->first();
 

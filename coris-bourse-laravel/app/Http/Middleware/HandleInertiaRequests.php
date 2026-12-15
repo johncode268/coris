@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Enums\Role;
 use App\Services\AuthService;
+use App\Services\RbacService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -43,6 +44,7 @@ class HandleInertiaRequests extends Middleware
                     'status' => $user->status?->value,
                     'home' => $user->role?->home(),
                     'is_staff' => $user->isStaff(),
+                    'permissions' => app(RbacService::class)->permissionsFor($user),
                 ],
                 'activation' => fn () => $user !== null && $user->role === Role::Investor
                     ? app(AuthService::class)->activationState($user)

@@ -32,6 +32,42 @@ class RbacService
         };
     }
 
+    /**
+     * Liste des permissions effectives, utilisée pour l'affichage du menu.
+     * Le contrôle d'accès réel reste `hasPermission()`.
+     *
+     * @return list<string>
+     */
+    public function permissionsFor(User $user): array
+    {
+        $role = $user->role;
+
+        if (! $role instanceof Role) {
+            return [];
+        }
+
+        if ($role === Role::SuperAdmin) {
+            return ['*'];
+        }
+
+        $permissions = $this->permissionsForRole($role);
+
+        if ($role === Role::Admin) {
+            $grants = $user->permissionGrants()
+                ->where('enabled', true)
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->pluck('permission_code');
+
+            foreach ($grants as $code) {
+                if (is_string($code) && ! in_array($code, $permissions, true)) {
+                    $permissions[] = $code;
+                }
+            }
+        }
+
+        return array_values(array_unique($permissions));
+    }
+
     public function hasPermission(User $user, string $permission): bool
     {
         $role = $user->role;

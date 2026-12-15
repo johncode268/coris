@@ -10,7 +10,7 @@ return new class extends Migration
     {
         // La colonne `activation_deposit_id` est créée avec son index unique
         // dans la migration KYC. La contrainte de clé étrangère est laissée
-        // au moteur InnoDB en production et vérifiée par l'application, car
+        // au moteur PostgreSQL en production et vérifiée par l'application, car
         // SQLite (tests) ne sait pas ajouter une FK après coup.
         Schema::create('admin_permission_grants', function (Blueprint $table) {
             $table->id();

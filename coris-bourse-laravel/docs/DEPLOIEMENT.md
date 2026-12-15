@@ -1,20 +1,23 @@
 # Déploiement, sauvegarde et restauration
 
 Ce document couvre la mise en service sur un hébergement PHP classique
-(Apache/Nginx + MySQL), l'exploitation courante et les procédures de reprise.
+(Apache/Nginx + PostgreSQL), l'exploitation courante et les procédures de reprise.
 
 ## 1. Prérequis serveur
 
-- PHP 8.2+ (8.3 recommandé) : `openssl`, `mbstring`, `fileinfo`, `pdo_mysql`,
+- PHP 8.2+ (8.3 recommandé) : `openssl`, `mbstring`, `fileinfo`, `pdo_pgsql`,
   `tokenizer`, `xml`, `ctype`, `json`, `curl`, `gd`, `intl`, `zip`.
 - Composer 2.
-- MySQL 8 / MariaDB 10.6+.
-- Node.js 20+ **uniquement pour construire les assets** (pas nécessaire en
-  production si `public/build` est livré).
+- PostgreSQL 14+ (16 recommandé).
+- Node.js 20+ **uniquement pour reconstruire les assets** ; `public/build` est
+  versionné et livré prêt à l'emploi.
 - Racine documentaire pointée sur `public/`.
 - HTTPS obligatoire (cookies `Secure`).
 
 ## 2. Variables d'environnement critiques
+
+Le modèle complet est fourni dans `.env.production.example` : le copier en
+`.env` puis compléter les secrets.
 
 ```dotenv
 APP_ENV=production
@@ -26,11 +29,13 @@ SESSION_SECURE_COOKIE=true
 SESSION_SAME_SITE=lax
 LOG_CHANNEL=daily
 
-DB_CONNECTION=mysql
+DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
+DB_PORT=5432
 DB_DATABASE=coris_bourse
 DB_USERNAME=coris
 DB_PASSWORD=...
+DB_SSLMODE=prefer
 
 # Clé historique AES-256-GCM (64 caractères hex). Ne pas régénérer sans plan
 # de re-chiffrement : elle protège les documents KYC et destinations de retrait.
@@ -39,12 +44,15 @@ CORIS_APP_KEY=...
 MAIL_MAILER=smtp
 MAIL_HOST=...
 MAIL_PORT=587
+MAIL_SCHEME=smtp
 MAIL_USERNAME=...
 MAIL_PASSWORD=...
 MAIL_FROM_ADDRESS=no-reply@coris-bourse.com
 MAIL_FROM_NAME="CORIS BOURSE"
+CORIS_OTP_EMAIL_PROVIDER=smtp
 
 # Saspay — serveur uniquement, jamais exposé au front.
+# Les noms sont sensibles à la casse sous Linux : toujours en MAJUSCULES.
 SASPAY_ENABLED=false
 SASPAY_XOF_CONFIRMED=false
 SASPAY_BASE_URL=https://sandbox-api.saspay.me/api/v1
@@ -66,23 +74,25 @@ Règles :
 - `SASPAY_ENABLED` et `SASPAY_XOF_CONFIRMED` restent `false` jusqu'à validation
   du compte marchand et des tests sandbox.
 - Les clés `sk_live_…` ne doivent jamais apparaître dans le dépôt ni dans un
-  bundle JS.
+  bundle JS. Une clé ayant séjourné dans un fichier local doit être révoquée.
 - `APP_DEBUG=false` en production, sans exception.
 
 ## 3. Première mise en service
 
 ```bash
 composer install --no-dev --optimize-autoloader
-cp .env.example .env
+cp .env.production.example .env
 php artisan key:generate
 # renseigner .env puis :
 php artisan migrate --force
 php artisan db:seed --force
-php artisan storage:link
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 ```
+
+`public/build` est versionné : `npm ci && npm run build` n'est nécessaire que
+si les sources React/CSS ont changé.
 
 Créer le premier super-administrateur :
 
@@ -124,6 +134,10 @@ location ~ \.php$ {
 }
 ```
 
+- **Reverse proxy / load balancer** : transmettre `X-Forwarded-Proto` et
+  configurer les proxys de confiance (`$middleware->trustProxies(...)` dans
+  `bootstrap/app.php`) afin que Laravel génère des URL HTTPS correctes.
+
 ## 4. Planification et files
 
 Cron unique :
@@ -152,8 +166,7 @@ user=www-data
 ### Base de données
 
 ```bash
-mysqldump --single-transaction --routines --triggers \
-  -u coris -p coris_bourse | gzip > /backup/coris-db-$(date +%F-%H%M).sql.gz
+pg_dump -Fc -U coris -d coris_bourse > /backup/coris-db-$(date +%F-%H%M).dump
 ```
 
 Fréquence recommandée : quotidienne + avant chaque migration.
@@ -183,8 +196,9 @@ définie (ex. 30 jours quotidien + 12 mois mensuel).
 # 1. Mettre l'application en maintenance
 php artisan down --retry=60
 
-# 2. Restaurer la base
-gunzip -c /backup/coris-db-AAAA-MM-JJ.sql.gz | mysql -u coris -p coris_bourse
+# 2. Restaurer la base (dump PostgreSQL au format custom)
+pg_restore -U coris -d coris_bourse --clean --if-exists \
+  /backup/coris-db-AAAA-MM-JJ.dump
 
 # 3. Restaurer les fichiers privés
 tar -xzf /backup/coris-storage-AAAA-MM-JJ.tar.gz -C /var/www/coris

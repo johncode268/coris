@@ -1,8 +1,9 @@
 /.phpunit.cache
 /node_modules
-/public/build
 /public/hot
 /public/storage
+/database/*.sqlite
+/database/*.sqlite-journal
 /storage/*.key
 /storage/app/private/kyc/*
 !/storage/app/private/kyc/.gitkeep
@@ -21,7 +22,6 @@
 .env
 .env.backup
 .env.production
-.env.example
 .env.testing
 .phpunit.result.cache
 Homestead.json

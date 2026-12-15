@@ -45,10 +45,9 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->user()?->role?->home() ?? '/',
         );
 
-        $middleware->validateCsrfTokens(except: [
-            'api/v1/payment/Saspay-callback',
-            'api/v1/payment/Saspay-payout-callback',
-        ]);
+        // Les webhooks prestataire vivent dans routes/api.php : ce groupe est
+        // sans session et sans jeton CSRF. Aucune exception CSRF n'est donc
+        // nécessaire ici.
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (Throwable $e, Request $request) {

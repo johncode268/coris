@@ -198,7 +198,7 @@ class RegistrationController
 
         $request->session()->forget(['pending_otp_user_id', 'pending_otp_channel']);
 
-        return response()->json(['verified' => true, 'redirect' => 'login.html']);
+        return response()->json(['verified' => true, 'redirect' => '/login']);
     }
 
     public function resendOtp(Request $request): JsonResponse

@@ -228,7 +228,7 @@ class OrderExecutionService
             throw new OrderServiceException('invalid_cancel_reason', 422, 'Le motif d’annulation doit contenir au moins 8 caractères.');
         }
 
-        return DB::transaction(function () use ($actor, $orderReference, $reason) {
+        return DB::transaction(function () use ($orderReference, $reason) {
             $order = Order::query()
                 ->where('public_reference', strtolower(trim($orderReference)))
                 ->lockForUpdate()

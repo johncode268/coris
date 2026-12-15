@@ -45,6 +45,9 @@ class PageShellTest extends TestCase
 
     public function test_administration_clean_urls_render_for_staff_roles(): void
     {
+        // Pages réservées au super-administrateur dans l'espace /admin.
+        $superAdminOnly = ['/admin/audit', '/admin/settings', '/admin/staff'];
+
         $admin = $this->createUser([
             'role' => Role::Admin->value,
             'status' => 'active',
@@ -55,6 +58,13 @@ class PageShellTest extends TestCase
 
         foreach (PageController::PAGES as $url => [$pageKey, $title, $section]) {
             if (! str_starts_with($url, '/admin/')) {
+                continue;
+            }
+
+            if (in_array($url, $superAdminOnly, true)) {
+                // La permission est appliquée dès le rendu de la coquille.
+                $this->get($url)->assertForbidden();
+
                 continue;
             }
 
@@ -70,12 +80,32 @@ class PageShellTest extends TestCase
         $this->actingAsWithActiveSession($superAdmin);
 
         foreach (PageController::PAGES as $url => [$pageKey, $title, $section]) {
-            if (! str_starts_with($url, '/super-admin/')) {
+            if (! str_starts_with($url, '/admin/') && ! str_starts_with($url, '/super-admin/')) {
                 continue;
             }
 
             $this->get($url)->assertOk()->assertSee('data-page', false);
         }
+    }
+
+    public function test_back_office_cannot_open_reserved_administration_pages(): void
+    {
+        $backOffice = $this->createUser([
+            'role' => Role::BackOffice->value,
+            'status' => 'active',
+            'totp_enabled' => true,
+        ]);
+
+        $this->actingAsWithActiveSession($backOffice);
+
+        $this->get('/admin/dashboard')->assertOk();
+        $this->get('/admin/kyc')->assertOk();
+
+        foreach (['/admin/ledger', '/admin/transactions', '/admin/audit', '/admin/settings', '/admin/staff'] as $url) {
+            $this->get($url)->assertForbidden();
+        }
+
+        $this->get('/super-admin/dashboard')->assertRedirect('/login');
     }
 
     public function test_investor_cannot_open_administration_pages(): void

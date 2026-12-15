@@ -193,7 +193,7 @@ portées dans `WithdrawalService`, `AdminFinancialService`,
 sont remplacées par :
 
 - des vérifications de rôle/permission dans les middlewares ;
-- des transactions MySQL et des verrous `lockForUpdate` ;
+- des transactions PostgreSQL et des verrous `lockForUpdate` ;
 - des contraintes d'unicité/idempotence en base.
 
 ### Pages
@@ -318,8 +318,9 @@ injoignable, l'affichage retombe sur la base : jamais de valeur inventée.
   Inertia/Tailwind, sans page HTML statique ni double front.
 - **Alias `.php` maintenus** : compatibilité avec les anciens contrats d'URL ;
   les URL propres peuvent être adoptées progressivement.
-- **MySQL** comme cible de production : contraintes relationnelles, index et
-  transactions matures. SQLite sert uniquement aux tests.
+- **PostgreSQL** comme cible de production : contraintes relationnelles, index
+  et transactions matures. SQLite sert uniquement au développement local et aux
+  tests automatisés.
 - **Aucun mouvement réel de fonds** : le circuit de payout gérant reste
   explicitement désactivé jusqu'à validation des frais et du sandbox.
 - **Pas de réutilisation de `Crypt` Laravel pour les données historiques** :
