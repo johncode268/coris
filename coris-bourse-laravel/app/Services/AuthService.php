@@ -7,7 +7,6 @@ use App\Models\User;
 use App\Models\UserSession;
 use App\Services\Saspay\SaspayClient;
 use App\Support\Crypto;
-use App\Support\Totp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -24,13 +23,12 @@ class AuthService
     /**
      * Authentifie un utilisateur et ouvre la session applicative.
      *
-     * @return array{ok: bool, limited?: bool, requires_totp?: bool, totp_setup_required?: bool, user?: User}
+     * @return array{ok: bool, limited?: bool, user?: User}
      */
     public function authenticate(
         Request $request,
         string $identifier,
         string $password,
-        string $totpCode = '',
     ): array {
         $identifier = trim($identifier);
 
@@ -65,32 +63,24 @@ class AuthService
             return ['ok' => false];
         }
 
-        if (in_array($user->status?->value, ['suspended', 'created'], true)) {
+        if ($user->status?->value === 'suspended') {
             return ['ok' => false];
         }
 
-        if ($user->isStaff()) {
-            if (! $user->totp_enabled || ! is_string($user->totp_secret_ciphertext) || $user->totp_secret_ciphertext === '') {
-                return ['ok' => false, 'totp_setup_required' => true];
-            }
+        $this->loginUser($request, $user);
 
-            if ($totpCode === '') {
-                return ['ok' => false, 'requires_totp' => true];
-            }
+        return ['ok' => true, 'user' => $user->refresh()];
+    }
 
-            try {
-                $secret = Crypto::decrypt($user->totp_secret_ciphertext);
-            } catch (\Throwable) {
-                return ['ok' => false];
-            }
-
-            if (! Totp::verify($secret, $totpCode)) {
-                $this->recordFailedLogin($user);
-
-                return ['ok' => false];
-            }
-        }
-
+    /**
+     * Ouvre la session applicative d'un utilisateur déjà authentifié.
+     *
+     * Utilisé par la connexion mot de passe et par la connexion Google, afin
+     * que les deux parcours produisent strictement la même session (jeton haché
+     * en base, expiration d'inactivité, audit).
+     */
+    public function loginUser(Request $request, User $user): void
+    {
         DB::transaction(function () use ($user, $request) {
             $user->forceFill([
                 'failed_login_count' => 0,
@@ -130,10 +120,6 @@ class AuthService
             $request->session()->put('db_session_token_hash', $tokenHash);
             $request->session()->put('role', $user->role?->value);
 
-            if ($user->isStaff()) {
-                $request->session()->put('mfa_verified_at', time());
-            }
-
             $this->audit->record(
                 'auth.login',
                 'user',
@@ -144,8 +130,6 @@ class AuthService
                 $user->role?->value,
             );
         });
-
-        return ['ok' => true, 'user' => $user->refresh()];
     }
 
     public function logout(Request $request): void
@@ -174,8 +158,8 @@ class AuthService
 
     public function recordFailedLogin(User $user): void
     {
-        // Les échecs mot de passe et TOTP sont comptés ensemble pour empêcher
-        // la force brute MFA distribuée sur plusieurs adresses IP.
+        // Les échecs de mot de passe sont comptés par compte pour empêcher la
+        // force brute distribuée sur plusieurs adresses IP.
         $count = $user->failed_login_count + 1;
 
         $user->forceFill([
@@ -198,6 +182,7 @@ class AuthService
             ->where('provider', SaspayClient::PROVIDER)
             ->where('purpose', 'activation')
             ->where('status', 'confirmed')
+            ->where('amount_xof', SettingsService::ACTIVATION_DEPOSIT_XOF)
             ->where('currency', 'XOF')
             ->whereNotNull('provider_verified_at')
             ->whereColumn('activation_required_xof', 'amount_xof')
@@ -247,7 +232,7 @@ class AuthService
      * Le portail React n'a pas accès aux endpoints de session : ces valeurs
      * sont partagées via Inertia pour afficher le paiement d'activation.
      *
-     * @return array{required_xof: int, verified: bool, available: bool, pending_reference: ?string, pending_amount_xof: ?int, checkout_url: ?string}
+     * @return array{required_xof: int, verified: bool, account_validated: bool, available: bool, phone_required: bool, pending_reference: ?string, pending_amount_xof: ?int, checkout_url: ?string}
      */
     public function activationState(User $user): array
     {
@@ -263,6 +248,7 @@ class AuthService
             ->where('provider', SaspayClient::PROVIDER)
             ->where('purpose', 'activation')
             ->where('status', 'confirmed')
+            ->where('amount_xof', SettingsService::ACTIVATION_DEPOSIT_XOF)
             ->where('currency', 'XOF')
             ->whereNotNull('provider_verified_at')
             ->whereColumn('activation_required_xof', 'amount_xof')
@@ -272,7 +258,10 @@ class AuthService
         return [
             'required_xof' => $required,
             'verified' => $verified,
+            'account_validated' => $user->status?->value === 'active'
+                || $user->account()->whereNotNull('activated_at')->exists(),
             'available' => $user->role === Role::Investor && $this->paymentProviderReady(),
+            'phone_required' => ! is_string($user->phone_e164) || trim($user->phone_e164) === '',
             'pending_reference' => $pending?->public_reference,
             'pending_amount_xof' => $pending === null ? null : (int) $pending->amount_xof,
             'checkout_url' => $pending?->checkout_url,

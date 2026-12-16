@@ -9,8 +9,6 @@ use App\Models\SettingHistory;
 use App\Models\User;
 use App\Services\AuditService;
 use App\Services\AuthService;
-use App\Support\Crypto;
-use App\Support\Totp;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +19,7 @@ use Throwable;
 
 /**
  * Opérations réservées au SUPER_ADMIN. Toutes les routes qui utilisent ce
- * contrôleur exigent le rôle super_admin et une élévation TOTP récente.
+ * contrôleur exigent le rôle super_admin.
  */
 class SuperAdminController
 {
@@ -31,7 +29,6 @@ class SuperAdminController
      * @var array<string, array{0: 'integer'|'decimal', 1: int|float, 2: int|float}>
      */
     private const SETTINGS = [
-        'activation_deposit_xof' => ['integer', 10000, 10000000],
         'withdrawal_deposit_cumulative_xof' => ['integer', 0, 100000000],
         'withdrawal_wait_days' => ['integer', 0, 3650],
         'deposit_min_xof' => ['integer', 1, 10000000],
@@ -346,10 +343,9 @@ class SuperAdminController
         $email = strtolower(trim($data['email']));
         $username = strtolower(trim($data['username']));
         $temporaryPassword = rtrim(strtr(base64_encode(random_bytes(30)), '+/', 'AZ'), '=').'7!';
-        $totpSecret = Totp::generateSecret();
 
         try {
-            $staff = DB::transaction(function () use ($request, $data, $email, $username, $temporaryPassword, $totpSecret) {
+            $staff = DB::transaction(function () use ($request, $data, $email, $username, $temporaryPassword) {
                 $user = User::query()->create([
                     'full_name' => trim($data['full_name']),
                     'email' => $email,
@@ -359,9 +355,6 @@ class SuperAdminController
                     'password' => Hash::make($temporaryPassword),
                     'role' => $data['role'],
                     'status' => 'active',
-                    'totp_secret_ciphertext' => Crypto::encrypt($totpSecret),
-                    'totp_enabled' => true,
-                    'totp_confirmed_at' => now(),
                     'contact_verified_at' => now(),
                 ]);
 
@@ -370,7 +363,7 @@ class SuperAdminController
                     'user',
                     $user->id,
                     null,
-                    ['username' => $username, 'role' => $data['role'], 'totp_enabled' => true],
+                    ['username' => $username, 'role' => $data['role']],
                     $request->user()->id,
                     $request->user()->role?->value,
                 );
@@ -389,8 +382,6 @@ class SuperAdminController
             'ok' => true,
             'staff' => ['id' => $staff->id, 'username' => $staff->username],
             'initial_password' => $temporaryPassword,
-            'totp_secret' => $totpSecret,
-            'totp_uri' => Totp::provisioningUri($totpSecret, $staff->email),
             'message' => 'Ces identifiants sont affichés une seule fois. Transmets-les séparément par un canal privé.',
         ], 201);
     }

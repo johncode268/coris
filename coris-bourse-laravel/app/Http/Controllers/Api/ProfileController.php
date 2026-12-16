@@ -47,45 +47,13 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function requestPhoneChange(Request $request): JsonResponse
+    public function setInitialPhone(Request $request): JsonResponse
     {
         $data = $request->validate([
             'phone_e164' => ['required', 'string', 'regex:/^\+[1-9][0-9]{6,14}$/'],
         ]);
 
-        $user = $request->user();
-
-        if (! $this->rateLimit->allow('profile_phone_change', (string) $user->id, 3, 3600)) {
-            return response()->json([
-                'error' => 'profile_phone_rate_limited',
-                'message' => 'Trop de demandes de changement de numéro. Réessaie plus tard.',
-            ], 429);
-        }
-
-        try {
-            $this->profiles->requestPhoneChange($user, (string) $data['phone_e164']);
-        } catch (\Throwable $error) {
-            if ($response = $this->errorFrom($error)) {
-                return $response;
-            }
-
-            return $this->unexpected($error);
-        }
-
-        return response()->json([
-            'ok' => true,
-            'message' => 'Un code de vérification a été envoyé au nouveau numéro.',
-        ], 202);
-    }
-
-    public function confirmPhoneChange(Request $request): JsonResponse
-    {
-        $data = $request->validate([
-            'phone_e164' => ['required', 'string', 'regex:/^\+[1-9][0-9]{6,14}$/'],
-            'code' => ['required', 'string', 'size:6'],
-        ]);
-
-        if (! $this->rateLimit->allow('profile_phone_confirm', (string) $request->user()->id, 10, 900)) {
+        if (! $this->rateLimit->allow('profile_phone_initial_set', (string) $request->user()->id, 3, 3600)) {
             return response()->json([
                 'error' => 'profile_phone_rate_limited',
                 'message' => 'Trop de tentatives. Réessaie plus tard.',
@@ -93,10 +61,9 @@ class ProfileController extends Controller
         }
 
         try {
-            $user = $this->profiles->confirmPhoneChange(
+            $this->profiles->setInitialPhone(
                 $request->user(),
                 (string) $data['phone_e164'],
-                (string) $data['code'],
             );
         } catch (\Throwable $error) {
             if ($response = $this->errorFrom($error)) {
@@ -108,8 +75,7 @@ class ProfileController extends Controller
 
         return response()->json([
             'ok' => true,
-            'message' => 'Numéro de téléphone mis à jour.',
-            'profile' => $this->payload($user),
+            'message' => 'Numéro enregistré. Il ne pourra plus être modifié depuis le portail.',
         ]);
     }
 

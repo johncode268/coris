@@ -44,7 +44,7 @@ class AdminFinancialOperationsTest extends TestCase
         $superAdmin = $this->createUser(['role' => 'super_admin']);
         $investor = $this->investor();
 
-        $this->actingAsWithActiveSession($superAdmin, mfaVerified: true)
+        $this->actingAsWithActiveSession($superAdmin)
             ->postJson('/api/v1/admin/financial-operation.php', $this->payload([
                 'user_id' => $investor->id,
                 'amount_xof' => 120000,
@@ -55,7 +55,7 @@ class AdminFinancialOperationsTest extends TestCase
 
         $this->assertSame(120000, $this->walletBalance($investor->id));
 
-        $this->actingAsWithActiveSession($superAdmin, mfaVerified: true)
+        $this->actingAsWithActiveSession($superAdmin)
             ->postJson('/api/v1/admin/financial-operation.php', $this->payload([
                 'operation_type' => 'withdrawal',
                 'user_id' => $investor->id,
@@ -87,7 +87,7 @@ class AdminFinancialOperationsTest extends TestCase
         $superAdmin = $this->createUser(['role' => 'super_admin']);
         $investor = $this->investor();
 
-        $this->actingAsWithActiveSession($superAdmin, mfaVerified: true)
+        $this->actingAsWithActiveSession($superAdmin)
             ->postJson('/api/v1/admin/financial-operation.php', $this->payload([
                 'operation_type' => 'withdrawal',
                 'user_id' => $investor->id,
@@ -105,7 +105,7 @@ class AdminFinancialOperationsTest extends TestCase
         $admin = $this->createUser(['role' => 'admin']);
         $investor = $this->investor();
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/financial-operation.php', $this->payload([
                 'user_id' => $investor->id,
             ]))
@@ -128,7 +128,7 @@ class AdminFinancialOperationsTest extends TestCase
             'granted_by' => $superAdmin->id,
         ]);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/financial-operation.php', $this->payload([
                 'user_id' => $investor->id,
                 'amount_xof' => 60000,
@@ -136,7 +136,7 @@ class AdminFinancialOperationsTest extends TestCase
             ->assertStatus(403)
             ->assertJsonPath('error', 'amount_exceeds_delegation');
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/financial-operation.php', $this->payload([
                 'user_id' => $investor->id,
                 'amount_xof' => 30000,
@@ -150,7 +150,7 @@ class AdminFinancialOperationsTest extends TestCase
             'expires_at' => now()->subMinute(),
         ]);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/financial-operation.php', $this->payload([
                 'user_id' => $investor->id,
                 'amount_xof' => 10000,
@@ -159,18 +159,18 @@ class AdminFinancialOperationsTest extends TestCase
             ->assertJsonPath('error', 'permission_denied');
     }
 
-    public function test_operation_is_idempotent_and_reserved_to_staff_with_mfa(): void
+    public function test_operation_is_idempotent_and_reserved_to_authorized_staff(): void
     {
         $superAdmin = $this->createUser(['role' => 'super_admin']);
         $investor = $this->investor();
         $payload = $this->payload(['user_id' => $investor->id]);
 
-        $first = $this->actingAsWithActiveSession($superAdmin, mfaVerified: true)
+        $first = $this->actingAsWithActiveSession($superAdmin)
             ->postJson('/api/v1/admin/financial-operation.php', $payload)
             ->assertStatus(201)
             ->json('operation.public_reference');
 
-        $second = $this->actingAsWithActiveSession($superAdmin, mfaVerified: true)
+        $second = $this->actingAsWithActiveSession($superAdmin)
             ->postJson('/api/v1/admin/financial-operation.php', $payload)
             ->assertStatus(201)
             ->json('operation.public_reference');
@@ -179,11 +179,6 @@ class AdminFinancialOperationsTest extends TestCase
         $this->assertDatabaseCount('admin_financial_operations', 1);
         $this->assertSame(100000, $this->walletBalance($investor->id));
 
-        // Sans élévation MFA récente, l'écriture est refusée.
-        $this->actingAsWithActiveSession($superAdmin)
-            ->postJson('/api/v1/admin/financial-operation.php', $this->payload(['user_id' => $investor->id]))
-            ->assertStatus(403)
-            ->assertJsonPath('error', 'mfa_required');
     }
 
     public function test_investor_cannot_execute_admin_financial_operation(): void

@@ -268,7 +268,33 @@ class DataViewService
             ->sortByDesc('created_at')
             ->values();
 
-        return [$all->slice($offset, self::PAGE_SIZE)->values()->all(), null, $all->count()];
+        $wallet = (int) DB::table('ledger_entries as le')
+            ->join('ledger_accounts as la', 'la.id', '=', 'le.ledger_account_id')
+            ->where('la.owner_type', 'user')
+            ->where('la.user_id', $userId)
+            ->where('la.account_code', 'wallet_xof')
+            ->where('la.currency', 'XOF')
+            ->selectRaw('COALESCE(SUM(le.credit_amount), 0) - COALESCE(SUM(le.debit_amount), 0) as balance')
+            ->value('balance');
+
+        $cumulative = (int) DB::table('deposits')
+            ->where('user_id', $userId)
+            ->where('status', 'confirmed')
+            ->whereNotNull('provider_verified_at')
+            ->where('provider', '<>', 'admin_manual_ledger')
+            ->sum('amount_xof');
+
+        $threshold = (int) DB::table('settings')->where('setting_key', 'withdrawal_deposit_cumulative_xof')->value('setting_value');
+        $minimum = (int) DB::table('settings')->where('setting_key', 'withdrawal_min_xof')->value('setting_value');
+
+        $metrics = [
+            ['Solde portefeuille', $this->money($wallet).' XOF'],
+            ['Dépôts confirmés', $this->money($cumulative).' XOF'],
+            ['Seuil de dépôts', $this->money($threshold > 0 ? $threshold : 500000).' XOF'],
+            ['Montant minimum de retrait', $this->money($minimum > 0 ? $minimum : 20000).' XOF'],
+        ];
+
+        return [$all->slice($offset, self::PAGE_SIZE)->values()->all(), $metrics, $all->count()];
     }
 
     /** @return array{0: array, 1: ?array, 2: int} */
@@ -531,7 +557,9 @@ class DataViewService
     /** @return array{0: array, 1: array, 2: int} */
     private function settingsList(int $offset, bool $withMetric = false): array
     {
-        $query = DB::table('settings')->orderBy('setting_key');
+        $query = DB::table('settings')
+            ->where('setting_key', '<>', 'activation_deposit_xof')
+            ->orderBy('setting_key');
 
         $rows = $query->clone()->offset($offset)->limit(self::PAGE_SIZE)->get([
             'setting_key', 'setting_value', 'value_type', 'updated_at',
@@ -540,8 +568,7 @@ class DataViewService
         $metrics = null;
 
         if ($withMetric) {
-            $amount = (int) DB::table('settings')->where('setting_key', 'activation_deposit_xof')->value('setting_value');
-            $metrics = [['Dépôt d’activation requis', $this->money($amount > 0 ? $amount : 100000).' XOF']];
+            $metrics = [['Dépôt d’activation requis', $this->money(SettingsService::ACTIVATION_DEPOSIT_XOF).' XOF']];
         }
 
         return [$rows, $metrics ?? [], $query->count()];
@@ -553,7 +580,7 @@ class DataViewService
         $query = DB::table('users')->whereIn('role', ['back_office', 'admin', 'super_admin'])->orderByDesc('id');
 
         $rows = $query->clone()->offset($offset)->limit(self::PAGE_SIZE)->get([
-            'full_name', 'email', 'username', 'role', 'totp_enabled', 'status', 'last_login_at',
+            'full_name', 'email', 'username', 'role', 'status', 'last_login_at',
         ])->map(fn ($row) => (array) $row)->all();
 
         return [$rows, null, $query->count()];
@@ -641,7 +668,7 @@ class DataViewService
         $query = DB::table('users')->whereIn('role', ['back_office', 'admin', 'super_admin'])->orderByDesc('id');
 
         $rows = $query->clone()->offset($offset)->limit(self::PAGE_SIZE)->get([
-            'id', 'full_name', 'email', 'username', 'role', 'totp_enabled', 'status', 'last_login_at',
+            'id', 'full_name', 'email', 'username', 'role', 'status', 'last_login_at',
         ])->map(fn ($row) => (array) $row)->all();
 
         return [$rows, null, $query->count()];

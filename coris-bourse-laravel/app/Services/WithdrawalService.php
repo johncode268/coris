@@ -29,6 +29,28 @@ class WithdrawalService
      */
     public function requestForUser(User $actor, User $target, int $amountXof, string $idempotencyInput, string $operator, string $phone): Withdrawal
     {
+        return $this->createRequest($actor, $target, $amountXof, $idempotencyInput, $operator, $phone, true);
+    }
+
+    /**
+     * Demande de retrait initiée par l'investisseur lui-même. La demande reste
+     * `requested` : seule l'administration peut l'approuver, la mettre en
+     * exécution ou constater le paiement.
+     */
+    public function requestByInvestor(User $investor, int $amountXof, string $idempotencyInput, string $operator, string $phone): Withdrawal
+    {
+        return $this->createRequest($investor, $investor, $amountXof, $idempotencyInput, $operator, $phone, false);
+    }
+
+    private function createRequest(
+        User $actor,
+        User $target,
+        int $amountXof,
+        string $idempotencyInput,
+        string $operator,
+        string $phone,
+        bool $bookedByStaff,
+    ): Withdrawal {
         if (! preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $idempotencyInput)) {
             throw new WithdrawalServiceException('invalid_idempotency_key', 422, 'La clé d’idempotence doit être un UUID v4.');
         }
@@ -40,7 +62,7 @@ class WithdrawalService
         $idempotencyKey = hash('sha256', $target->id."\0".strtolower($idempotencyInput));
         $phoneLast4 = substr($phone, -4);
 
-        return DB::transaction(function () use ($actor, $target, $amountXof, $idempotencyKey, $operator, $phone, $phoneLast4) {
+        return DB::transaction(function () use ($actor, $target, $amountXof, $idempotencyKey, $operator, $phone, $phoneLast4, $bookedByStaff) {
             $locked = User::query()->whereKey($target->id)->lockForUpdate()->first();
 
             if (! $locked || $locked->status?->value === 'suspended') {
@@ -114,12 +136,12 @@ class WithdrawalService
                 'destination_last4' => $phoneLast4,
                 'status' => WithdrawalStatus::Requested,
                 'requested_by' => $actor->id,
-                'decided_by' => $actor->id,
-                'decided_at' => now(),
+                'decided_by' => $bookedByStaff ? $actor->id : null,
+                'decided_at' => $bookedByStaff ? now() : null,
             ]);
 
             $this->audit->record(
-                'withdrawal.booked',
+                $bookedByStaff ? 'withdrawal.booked' : 'withdrawal.requested',
                 'withdrawal',
                 $withdrawal->public_reference,
                 null,
@@ -129,13 +151,14 @@ class WithdrawalService
                     'destination_country' => $withdrawal->destination_country,
                     'operator' => $operator,
                     'status' => 'requested',
-                    'booked_by' => $actor->id,
+                    'requested_by' => $bookedByStaff ? 'staff' : 'investor',
+                    'actor_user_id' => $actor->id,
                 ],
                 $actor->id,
                 $actor->role?->value,
             );
 
-            $this->notifications->queue($locked, 'withdrawal.booked', [
+            $this->notifications->queue($locked, $bookedByStaff ? 'withdrawal.booked' : 'withdrawal.requested', [
                 'public_reference' => $withdrawal->public_reference,
                 'amount_xof' => $amountXof,
                 'status' => 'requested',

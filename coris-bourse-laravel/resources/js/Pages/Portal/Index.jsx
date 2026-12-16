@@ -9,7 +9,7 @@ import DepositForm from '../../Components/DepositForm';
 import AdminFinancialForm from '../../Components/AdminFinancialForm';
 import WithdrawalBookingForm from '../../Components/WithdrawalBookingForm';
 import ActivationPaymentPanel from '../../Components/ActivationPaymentPanel';
-import { PasswordForm, PhoneForm, ProfileForm } from '../../Components/ProfileForms';
+import { PasswordForm, ProfileForm } from '../../Components/ProfileForms';
 import {
     AdminContactActions,
     AdminKycActions,
@@ -83,11 +83,11 @@ const DESCRIPTIONS = {
     'admin.ledger': 'Grand livre comptable de la plateforme.',
     'admin.audit': 'Journal d’audit chaîné des actions sensibles.',
     'admin.settings': 'Paramètres opérationnels (lecture seule).',
-    'admin.staff': 'Comptes du personnel et état de leur double authentification.',
+    'admin.staff': 'Comptes du personnel et leurs rôles.',
     'admin.transactions': 'Opérations financières internes sur les comptes investisseurs.',
     'super_admin.dashboard': 'Vue consolidée de la plateforme et des risques.',
     'super_admin.users': 'Ensemble des comptes clients.',
-    'super_admin.staff': 'Comptes du personnel, rôles et TOTP.',
+    'super_admin.staff': 'Comptes du personnel et rôles.',
     'super_admin.permissions': 'Délégations de permissions accordées aux administrateurs.',
     'super_admin.transactions': 'Opérations financières administrées.',
     'super_admin.audit': 'Journal d’audit global.',
@@ -183,25 +183,10 @@ export default function PortalIndex({ pageKey, title, section, sectionKey }) {
         >
             {state.error && (
                 <Alert tone="err" icon={AlertTriangle} title="Chargement impossible">
-                    {state.error.code === 'mfa_required'
-                        ? 'Vérifiez un code TOTP récent pour consulter les données d’administration.'
-                        : state.error.payload?.message ??
-                          state.error.message ??
-                          'Une erreur est survenue.'}
+                    {state.error.payload?.message ??
+                        state.error.message ??
+                        'Une erreur est survenue.'}
                 </Alert>
-            )}
-
-            {state.error?.code === 'mfa_required' && (
-                <p className="mt-2">
-                    <Link
-                        className="inline-flex items-center gap-2 rounded-lg bg-coris-blue px-3.5 py-2 text-[13px] font-bold text-white transition hover:bg-coris-blue-d"
-                        href={`/mfa-verify?redirect=${encodeURIComponent(
-                            `/${sectionKey}/${pageKey.split('.').pop()}`,
-                        )}`}
-                    >
-                        Vérifier mon code TOTP
-                    </Link>
-                </p>
             )}
 
             {state.loading && (
@@ -344,7 +329,6 @@ function SettingsPanel({ row, onDone }) {
 
             <div className="grid gap-5 lg:grid-cols-2">
                 <ProfileForm row={row} onDone={onDone} />
-                <PhoneForm row={row} />
             </div>
 
             <PasswordForm />

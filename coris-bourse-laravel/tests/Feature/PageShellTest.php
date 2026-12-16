@@ -51,7 +51,6 @@ class PageShellTest extends TestCase
         $admin = $this->createUser([
             'role' => Role::Admin->value,
             'status' => 'active',
-            'totp_enabled' => true,
         ]);
 
         $this->actingAsWithActiveSession($admin);
@@ -74,7 +73,6 @@ class PageShellTest extends TestCase
         $superAdmin = $this->createUser([
             'role' => Role::SuperAdmin->value,
             'status' => 'active',
-            'totp_enabled' => true,
         ]);
 
         $this->actingAsWithActiveSession($superAdmin);
@@ -93,7 +91,6 @@ class PageShellTest extends TestCase
         $backOffice = $this->createUser([
             'role' => Role::BackOffice->value,
             'status' => 'active',
-            'totp_enabled' => true,
         ]);
 
         $this->actingAsWithActiveSession($backOffice);

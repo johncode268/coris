@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\DepositStatus;
 use App\Enums\Role;
+use App\Models\Account;
 use App\Models\Deposit;
 use App\Models\LedgerTransaction;
 use App\Models\ProviderWebhook;
@@ -46,7 +47,7 @@ class ActivationPaymentService
         $deposit = DB::transaction(function () use ($user, $idempotencyKey, $amountXof) {
             $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
-            if (! in_array($locked->status?->value, ['contact_verified', 'activation_pending'], true)) {
+            if (! in_array($locked->status?->value, ['created', 'contact_verified', 'activation_pending'], true)) {
                 throw new PaymentServiceException('activation_payment_state_invalid', 409, 'Le compte ne peut pas demander le dépôt dans son état actuel.');
             }
 
@@ -59,6 +60,7 @@ class ActivationPaymentService
                 ->where('provider', SaspayClient::PROVIDER)
                 ->where('purpose', 'activation')
                 ->where('status', 'confirmed')
+                ->where('amount_xof', SettingsService::ACTIVATION_DEPOSIT_XOF)
                 ->where('currency', 'XOF')
                 ->whereNotNull('provider_verified_at')
                 ->whereColumn('activation_required_xof', 'amount_xof')
@@ -313,7 +315,10 @@ class ActivationPaymentService
                 $rejection = 'provider_reference_mismatch';
             } elseif (($currency !== null && strtoupper($currency) !== 'XOF') || $deposit->currency !== 'XOF'
                 || ($amountXof !== null && $amountXof !== (int) $deposit->amount_xof)
-                || ($deposit->purpose === 'activation' && (int) $deposit->activation_required_xof !== (int) $deposit->amount_xof)) {
+                || ($deposit->purpose === 'activation' && (
+                    (int) $deposit->amount_xof !== SettingsService::ACTIVATION_DEPOSIT_XOF
+                    || (int) $deposit->activation_required_xof !== SettingsService::ACTIVATION_DEPOSIT_XOF
+                ))) {
                 $rejection = 'payment_terms_mismatch';
             } elseif (! in_array($status, ['confirmed', 'failed', 'cancelled', 'refunded'], true)) {
                 $rejection = 'provider_status_invalid';
@@ -387,6 +392,7 @@ class ActivationPaymentService
                         // La recette du gérant est reconnue dès la confirmation
                         // fournisseur, sans attendre l'approbation KYC.
                         $this->recognizeActivationRevenue($deposit, $owner);
+                        $this->validateAccountWithActivationDeposit($deposit, $owner);
                     } else {
                         $this->creditGeneralDeposit($deposit, $owner);
                     }
@@ -450,6 +456,50 @@ class ActivationPaymentService
                 $owner->role?->value,
             );
         }
+    }
+
+    /**
+     * Le premier dépôt d'activation confirmé (au montant exact requis) valide
+     * le compte de l'investisseur. Le KYC reste possible ensuite, mais il ne
+     * conditionne plus l'ouverture de l'espace investisseur.
+     */
+    private function validateAccountWithActivationDeposit(Deposit $deposit, User $owner): void
+    {
+        if ($deposit->purpose !== 'activation'
+            || $deposit->status?->value !== 'confirmed'
+            || (int) $deposit->amount_xof !== SettingsService::ACTIVATION_DEPOSIT_XOF
+            || (int) $deposit->activation_required_xof !== SettingsService::ACTIVATION_DEPOSIT_XOF) {
+            return;
+        }
+
+        $account = Account::query()->where('user_id', $owner->id)->first();
+
+        if ($account?->activated_at !== null) {
+            return;
+        }
+
+        $before = $owner->status?->value;
+
+        $owner->forceFill(['status' => 'active'])->save();
+
+        Account::query()->updateOrCreate(
+            ['user_id' => $owner->id],
+            ['status' => 'active', 'activated_at' => now()],
+        );
+
+        $this->audit->record(
+            'account.validated_by_deposit',
+            'user',
+            $owner->id,
+            ['status' => $before],
+            [
+                'status' => 'active',
+                'amount_xof' => (int) $deposit->amount_xof,
+                'deposit_reference' => $deposit->public_reference,
+            ],
+            $owner->id,
+            Role::Investor->value,
+        );
     }
 
     /**

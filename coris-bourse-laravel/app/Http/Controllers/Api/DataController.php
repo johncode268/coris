@@ -55,19 +55,9 @@ class DataController
         }
 
         // Les vues d'administration contiennent des données personnelles :
-        // une élévation TOTP récente est exigée, comme pour les écritures.
-        if ($user !== null && $user->isStaff() && preg_match('/^(admin|super_admin)\./', $view) === 1) {
-            $verifiedAt = (int) $request->session()->get('mfa_verified_at', 0);
-            $lifetime = (int) config('coris.session.mfa_lifetime_minutes', 15) * 60;
-
-            if ($verifiedAt <= 0 || (time() - $verifiedAt) > $lifetime) {
-                return response()->json([
-                    'error' => 'mfa_required',
-                    'message' => 'Vérifie ton code TOTP avant de consulter les données d’administration.',
-                ], 403);
-            }
-        }
-
+        // l'accès est réservé au personnel dont la session applicative est
+        // active (contrôlée par EnsureActiveUserSession) et dont la permission
+        // a été vérifiée ci-dessus.
         $page = (int) $request->query('page', 1);
 
         return response()->json($this->views->fetch($view, $user, $page));

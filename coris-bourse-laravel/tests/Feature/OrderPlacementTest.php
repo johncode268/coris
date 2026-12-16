@@ -221,7 +221,7 @@ class OrderPlacementTest extends TestCase
         $admin = $this->createUser(['role' => 'admin']);
         $this->instrument('SNTS', 5000);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/investor/orders.php', $this->payload())
             ->assertForbidden();
 

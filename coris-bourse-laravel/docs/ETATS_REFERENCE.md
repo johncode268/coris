@@ -8,15 +8,17 @@ jamais écrire un statut « au hasard ».
 
 | État | Sens | Transitions autorisées |
 |---|---|---|
-| `created` | Créé, contact non vérifié | `contact_verified`, `suspended` |
-| `contact_verified` | Contact vérifié (OTP) | `kyc_submitted`, `activation_pending`, `suspended` |
+| `created` | Compte créé; peut se connecter et initier le dépôt d'activation | `contact_verified`, `activation_pending`, `suspended` |
+| `contact_verified` | État historique de contact vérifié | `kyc_submitted`, `activation_pending`, `suspended` |
 | `kyc_submitted` | Dossier KYC transmis | `kyc_approved`, `contact_verified`, `suspended` |
 | `kyc_approved` | KYC approuvé | `activation_pending`, `active`, `suspended` |
 | `activation_pending` | Dépôt d'activation requis | `active`, `suspended` |
 | `active` | Compte opérationnel | `suspended` |
 | `suspended` | Suspendu | `contact_verified`, `active` |
 
-`isUsable()` est faux pour `created` et `suspended`.
+Le statut `created` n'autorise pas les opérations financières : seul le dépôt
+d'activation confirmé de 100 000 XOF fait avancer le compte. `suspended` reste
+inutilisable.
 
 ## KYC (`KycStatus`)
 

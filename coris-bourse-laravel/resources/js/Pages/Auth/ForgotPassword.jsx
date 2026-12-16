@@ -1,19 +1,9 @@
 import { useForm } from '@inertiajs/react';
-import { useState } from 'react';
 import AuthLayout, { AuthFooterLink } from '../../Layouts/AuthLayout';
 import { Mail, ShieldCheck } from '../../Components/Icons';
 
 export default function ForgotPassword({ status }) {
-    const [mode, setMode] = useState('email');
-    const { data, setData, post, processing, errors } = useForm({
-        identifier: '',
-        channel: 'email',
-    });
-
-    const changeMode = (next) => {
-        setMode(next);
-        setData('channel', next);
-    };
+    const { data, setData, post, processing, errors } = useForm({ email: '' });
 
     const submit = (event) => {
         event.preventDefault();
@@ -25,7 +15,7 @@ export default function ForgotPassword({ status }) {
             headTitle="Mot de passe oublié — CORIS BOURSE"
             step="Réinitialisation"
             title="Mot de passe oublié"
-            lead="Indiquez votre e-mail ou votre mobile : nous vous enverrons un code de vérification pour choisir un nouveau mot de passe."
+            lead="Indiquez l’adresse e-mail de votre compte. Nous vous enverrons un lien pour choisir un nouveau mot de passe."
             status={status}
             footer={
                 <AuthFooterLink
@@ -36,47 +26,25 @@ export default function ForgotPassword({ status }) {
             }
         >
             <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-                <div className="mb-5 inline-flex rounded-lg border border-coris-line bg-coris-bg p-1" role="tablist" aria-label="Canal de réinitialisation">
-                    <button
-                        type="button"
-                        className={'inline-flex cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-4 py-2 text-[13.5px] font-semibold transition ' + (mode === 'email' ? 'bg-white text-coris-blue shadow-coris-sm' : 'text-coris-muted')}
-                        onClick={() => changeMode('email')}
-                        role="tab"
-                        aria-selected={mode === 'email'}
-                    >
-                        <Mail size={15} />
-                        E-mail
-                    </button>
-                    <button
-                        type="button"
-                        className={'inline-flex cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-4 py-2 text-[13.5px] font-semibold transition ' + (mode === 'sms' ? 'bg-white text-coris-blue shadow-coris-sm' : 'text-coris-muted')}
-                        onClick={() => changeMode('sms')}
-                        role="tab"
-                        aria-selected={mode === 'sms'}
-                    >
-                        Mobile
-                    </button>
-                </div>
-
                 <div className="flex flex-col">
-                    <label htmlFor="identifier" className="mb-1.5 block text-[13px] font-bold tracking-[0.01em] text-coris-ink">
-                        {mode === 'email' ? 'Adresse e-mail' : 'Numéro de mobile'}
+                    <label htmlFor="email" className="mb-1.5 block text-[13px] font-bold text-coris-ink">
+                        Adresse e-mail
                     </label>
                     <input
                         className="block w-full rounded-lg border border-coris-line bg-white px-3.5 py-2.5 text-[15px] text-coris-ink shadow-coris-sm transition placeholder:text-coris-muted-2 focus:border-coris-blue focus:outline-none focus:ring-4 focus:ring-coris-blue/10 disabled:bg-coris-bg"
-                        id="identifier"
-                        name="identifier"
-                        type={mode === 'email' ? 'email' : 'tel'}
-                        autoComplete={mode === 'email' ? 'email' : 'tel'}
-                        placeholder={mode === 'email' ? 'vous@exemple.com' : '+225 07 00 00 00 00'}
-                        value={data.identifier}
-                        onChange={(e) => setData('identifier', e.target.value)}
-                        aria-invalid={!!errors.identifier}
+                        id="email"
+                        name="email"
+                        type="email"
+                        autoComplete="email"
+                        placeholder="vous@exemple.com"
+                        value={data.email}
+                        onChange={(event) => setData('email', event.target.value)}
+                        aria-invalid={!!errors.email}
                         required
                     />
-                    {errors.identifier && <span className="mt-1.5 block text-[12.5px] font-semibold text-coris-red">{errors.identifier}</span>}
+                    {errors.email && <span className="mt-1.5 block text-[12.5px] font-semibold text-coris-red">{errors.email}</span>}
                     <span className="mt-1.5 block text-[12.5px] leading-snug text-coris-muted">
-                        Un code à 6 chiffres sera envoyé par le canal choisi.
+                        Un lien sera envoyé si l’adresse correspond à un compte.
                     </span>
                 </div>
 
@@ -90,7 +58,10 @@ export default function ForgotPassword({ status }) {
                             <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> Envoi…
                         </>
                     ) : (
-                        'Recevoir mon code'
+                        <>
+                            <Mail size={16} />
+                            Recevoir le lien
+                        </>
                     )}
                 </button>
 

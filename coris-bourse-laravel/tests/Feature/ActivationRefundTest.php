@@ -60,7 +60,7 @@ class ActivationRefundTest extends TestCase
         $deposit = $this->activationDeposit($investor);
         $superAdmin = $this->createUser(['role' => 'super_admin']);
 
-        $this->actingAsWithActiveSession($superAdmin, mfaVerified: true)
+        $this->actingAsWithActiveSession($superAdmin)
             ->postJson('/api/v1/admin/activation-refund.php', [
                 'public_reference' => $deposit->public_reference,
                 'provider_reference' => 'MOMO-REFUND-1',
@@ -83,7 +83,7 @@ class ActivationRefundTest extends TestCase
         $deposit = $this->activationDeposit($investor);
         $superAdmin = $this->createUser(['role' => 'super_admin']);
 
-        $this->actingAsWithActiveSession($superAdmin, mfaVerified: true)
+        $this->actingAsWithActiveSession($superAdmin)
             ->postJson('/api/v1/admin/activation-refund.php', [
                 'public_reference' => $deposit->public_reference,
                 'provider_reference' => 'MOMO-REFUND-1',
@@ -110,7 +110,7 @@ class ActivationRefundTest extends TestCase
         $deposit = $this->activationDeposit($investor);
         $admin = $this->createUser(['role' => 'admin']);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/activation-refund.php', [
                 'public_reference' => $deposit->public_reference,
                 'provider_reference' => 'MOMO-REFUND-1',
@@ -128,7 +128,7 @@ class ActivationRefundTest extends TestCase
         $deposit->forceFill(['purpose' => 'general'])->save();
         $superAdmin = $this->createUser(['role' => 'super_admin']);
 
-        $this->actingAsWithActiveSession($superAdmin, mfaVerified: true)
+        $this->actingAsWithActiveSession($superAdmin)
             ->postJson('/api/v1/admin/activation-refund.php', [
                 'public_reference' => $deposit->public_reference,
                 'provider_reference' => 'MOMO-REFUND-1',

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Api\RegistrationController;
 use App\Http\Controllers\Controller;
-use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -35,21 +34,15 @@ class PasswordResetController extends Controller
         }
 
         return redirect()
-            ->route('password.reset')
-            ->with('status', 'Si un compte correspond, un code de vérification vient d’être envoyé.');
+            ->route('password.request')
+            ->with('status', 'Si un compte correspond, un lien de réinitialisation a été envoyé par e-mail.');
     }
 
-    public function resetForm(Request $request): Response
+    public function resetForm(Request $request, string $token): Response
     {
-        $userId = (int) $request->session()->get('password_reset_user_id', 0);
-        $user = $userId > 0 ? User::query()->find($userId) : null;
-        $channel = (string) $request->session()->get('password_reset_channel', 'email');
-
         return Inertia::render('Auth/ResetPassword', [
-            'destination' => $user === null
-                ? 'votre compte'
-                : $this->maskDestination($channel === 'email' ? (string) $user->email : (string) $user->phone_e164),
-            'channel' => $channel,
+            'token' => $token,
+            'email' => (string) $request->query('email', ''),
             'status' => $request->session()->get('status'),
         ]);
     }
@@ -57,6 +50,9 @@ class PasswordResetController extends Controller
     public function reset(Request $request): RedirectResponse
     {
         $request->validate([
+            'email' => ['required', 'email:rfc', 'max:254'],
+            'token' => ['required', 'string'],
+            'password' => ['required', 'string', 'confirmed'],
             'password_confirmation' => ['required', 'same:password'],
         ]);
 
@@ -66,27 +62,12 @@ class PasswordResetController extends Controller
             $payload = $response->getData(true);
 
             throw ValidationException::withMessages([
-                'code' => (string) ($payload['message'] ?? 'Le code est invalide ou expiré.'),
+                'password' => (string) ($payload['message'] ?? 'Le lien est invalide ou expiré.'),
             ]);
         }
 
         return redirect()
             ->route('login')
             ->with('status', 'Mot de passe modifié. Tu peux te connecter.');
-    }
-
-    private function maskDestination(string $destination): string
-    {
-        if ($destination === '') {
-            return 'votre compte';
-        }
-
-        if (str_contains($destination, '@')) {
-            [$name, $domain] = explode('@', $destination, 2);
-
-            return mb_substr($name, 0, 2).'•••@'.$domain;
-        }
-
-        return mb_substr($destination, 0, 4).'•••'.mb_substr($destination, -2);
     }
 }

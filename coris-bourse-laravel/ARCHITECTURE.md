@@ -12,14 +12,14 @@ resources/js/
 ├── Components/                   Icônes, champs, tableaux, KPI, carrousels, en-tête/pied
 └── Pages/
     ├── Welcome.jsx             Accueil public
-    ├── Auth/                   Login, Register, Otp, Reset, MfaSetup
+    ├── Auth/                   Login, Register, password reset
     └── Portal/Index.jsx        Portail rôle-aware (investisseur / admin / super-admin)
 ```
 
 - Les pages `Auth/*` appellent les routes Breeze (`/login`, `/register`, etc.) ;
   leurs contrôleurs délèguent aux services métier, sans dupliquer les règles.
 - Les pages `Portal/*` chargent leurs données via `/api/v1/data`, qui applique
-  RBAC, MFA récente et rate limiting. Le front ne décide jamais d'un accès.
+  RBAC et rate limiting. Le front ne décide jamais d'un accès.
 - Aucun fichier `public/**/*.html` n'est servi : les écrans statiques ont été
   supprimés. Seuls `/api/v1/**` (et ses alias `.php`) restent exposés pour les
   clients qui consomment encore ces contrats.
@@ -40,12 +40,12 @@ conservant :
 
 - le domaine fonctionnel et les libellés français ;
 - les contrats d'API consommés par les assets existants ;
-- le niveau de sécurité (fail-closed, chiffrement, audit, RBAC, MFA).
+- les contrôles de sécurité (fail-closed, chiffrement, audit, RBAC).
 
 Principe directeur : **le front React reprend le domaine fonctionnel et la mise
-en page du site historique**. Laravel ne sert plus aucune page statique ; seuls
-les contrats d'API (`/api/v1/**`, y compris les alias `.php`) sont conservés
-inchangés afin que la migration reste progressive et réversible.
+en page du site historique**. Laravel ne sert plus aucune page statique ; les
+contrats d'API encore actifs (`/api/v1/**`, y compris les alias `.php`) restent
+disponibles, tandis que les routes OTP/MFA supprimées ne sont plus exposées.
 
 ## 2. Couches de l'application
 
@@ -65,10 +65,10 @@ routes/
 app/
 ├── Http/Controllers/Api/       Endpoints JSON
 ├── Http/Controllers/PageController.php
-├── Http/Middleware/            Rôles, permissions, MFA, session, en-têtes
+├── Http/Middleware/            Rôles, permissions, session, en-têtes
 ├── Models/                     Eloquent
 ├── Services/                   Logique métier transactionnelle
-├── Support/                    Crypto historique, TOTP
+├── Support/                    Crypto historique
 ├── Enums/                      Rôles, statuts, canaux, purposes
 ├── Rules/                      Mot de passe fort
 ├── Console/Commands/           Bootstrap, audit, notifications, rapprochement,
@@ -92,9 +92,12 @@ Les contrôleurs ne portent pas de logique métier complexe. Ils :
 
 ### Rôle des services
 
-- `AuthService` : authentification, sessions applicatives, TOTP, payload de
-  session.
-- `OtpService` : émission/consommation des codes, hachage, rate limiting.
+- `AuthService` : authentification par mot de passe, sessions applicatives,
+  payload de session.
+- `GoogleController` : connexion Google via Socialite pour les comptes
+  investisseurs.
+- `PasswordResetController` : réinitialisation par lien e-mail et révocation
+  des sessions.
 - `ActivationPaymentService` : réservation idempotente du dépôt, vérification
   fournisseur, application d'un événement vérifié, reconnaissance immédiate de
   la recette gérant à la confirmation, crédit du wallet pour un dépôt général.
@@ -115,13 +118,13 @@ Les contrôleurs ne portent pas de logique métier complexe. Ils :
   rapprochement), chiffrement de destination, consultations auditées.
 - `ActivationRefundService` : remboursement d'un dépôt d'activation, réservé au
   `super_admin`, écriture `manager_activation_revenue_xof` → `cash_xof`.
-- `ProfileService` : nom/langue, changement de numéro par OTP, mot de passe et
-  révocation des autres sessions.
+- `ProfileService` : nom/langue, ajout unique d'un téléphone manquant, mot de
+  passe et révocation des autres sessions.
 - `ContactService` : dépôt public persisté, déduplication, notification interne,
   transitions de traitement.
 - `MarketSessionService` : séance de marché (désactivée par défaut).
 - `MessageSenderFactory` + `HttpMessageSender` / `TwilioMessageSender` : envoi
-  SMS/WhatsApp des notifications ; `OtpDispatcher` gère aussi `provider=http`.
+  SMS/WhatsApp des notifications.
 - `AdminFinancialService` : dépôts/retraits internes administrés, plafonds de
   délégation, partie double et audit.
 - `LedgerService` : écritures en partie double idempotentes.
@@ -145,8 +148,9 @@ Les contrôleurs ne portent pas de logique métier complexe. Ils :
 
 | Agrégat | Tables | Notes |
 |---|---|---|
-| Identité | `users`, `accounts`, `user_sessions` | Rôles, statuts, TOTP, sessions révocables |
-| Vérification | `otp_challenges`, `notification_jobs` | Code haché, tentatives, expiration |
+| Identité | `users`, `accounts`, `user_sessions` | Rôles, statuts, sessions révocables |
+| Notifications | `notification_jobs` | Messages applicatifs en file |
+| Authentification historique | `otp_challenges`, champs TOTP de `users` | Données de schéma conservées, aucune route ni logique active |
 | KYC | `kyc_submissions` | Document chiffré, empreinte SHA-256, décision |
 | Marché | `instruments`, `market_quotes`, `user_market_references` | BRVM, cotations horodatées |
 | Dépôts | `deposits` | Référence publique, idempotence, vérification fournisseur |
@@ -169,20 +173,16 @@ lettres. Les dates sont stockées en UTC et affichées selon la locale.
 | Ancien chemin | Nouveau contrôleur / méthode | Remarque |
 |---|---|---|
 | `GET /api/v1/session.php` | `SessionController@show` | CSRF + état de session |
-| `POST /api/v1/auth/login.php` | `SessionController@login` | TOTP staff |
+| `POST /api/v1/auth/login.php` | `SessionController@login` | Session mot de passe |
 | `POST /api/v1/auth/logout.php` | `SessionController@logout` | Révocation session DB |
 | `GET /api/v1/auth/me.php` | `SessionController@me` | Profil courant |
-| `POST /api/v1/auth/register.php` | `RegistrationController@register` | OTP |
-| `POST /api/v1/auth/verify-otp.php` | `RegistrationController@verifyOtp` | Vérifie le contact |
-| `POST /api/v1/auth/resend-otp.php` | `RegistrationController@resendOtp` | Rate limité |
+| `POST /api/v1/auth/register.php` | `RegistrationController@register` | Inscription simple |
 | `POST /api/v1/auth/request-password-reset.php` | `RegistrationController@requestPasswordReset` | Réponse neutre |
 | `POST /api/v1/auth/reset-password.php` | `RegistrationController@resetPassword` | Révoque les sessions |
-| `POST /api/v1/auth/mfa-setup/start.php` | `SessionController@mfaStart` | UUID de facteur + QR SVG |
-| `POST /api/v1/auth/mfa-setup/verify.php` | `SessionController@mfaSetupVerify` | Active le TOTP |
-| `POST /api/v1/auth/mfa-verify.php` | `SessionController@mfaVerify` | Élévation MFA |
+| `POST /api/v1/investor/phone.php` | `ProfileController@setInitialPhone` | Ajout unique si absent, sans OTP |
 | `GET /api/v1/data.php` | `DataController` | Vues filtrées par permission |
 | `POST /api/v1/investor/kyc-submit.php` | `KycController@submit` | Chiffrement + audit |
-| `POST /api/v1/investor/activation-payment.php` | `ActivationPaymentController@start` | Idempotent |
+| `POST /api/v1/investor/activation-payment.php` | `ActivationPaymentController@start` | Exactement 100 000 XOF, idempotent |
 | `GET /api/v1/investor/activation-payment-status.php` | `ActivationPaymentController@status` | Revérification |
 | `POST /api/v1/investor/deposits.php` | `DepositController@start` | Fail-closed Saspay |
 | `GET /api/v1/investor/deposits-status.php` | `DepositController@status` | Filtré propriétaire |
@@ -252,10 +252,10 @@ injoignable, l'affichage retombe sur la base : jamais de valeur inventée.
    requis.
 2. Le document est chiffré avant persistance ; son SHA-256 est conservé.
 3. La recette gérant (`provider_receivable` → `manager_activation_revenue`) est
-   reconnue dès la confirmation fournisseur, sans crédit du portefeuille client.
-   La décision KYC active ensuite le compte sans rejouer la recette.
-4. Un rejet remet le compte en `activation_pending` ; une nouvelle soumission
-   exige un nouveau dépôt confirmé.
+   reconnue dès la confirmation fournisseur, sans crédit du portefeuille client;
+   le dépôt exact de 100 000 XOF active le compte.
+4. Le KYC reste une vérification distincte, nécessaire avant les opérations
+   qui l'exigent.
 
 ### Dépôt général
 
@@ -287,8 +287,7 @@ injoignable, l'affichage retombe sur la base : jamais de valeur inventée.
 ### Retrait
 
 1. Initiation par un `admin` ou `super_admin` disposant de
-   `admin.requests.manage` et d'une MFA récente ; l'investisseur n'a pas de
-   route d'initiation.
+   `admin.requests.manage` ; l'investisseur n'a pas de route d'initiation.
 2. KYC approuvé, compte actif.
 3. Dépôts confirmés cumulés ≥ 500 000 XOF.
 4. 230 jours depuis l'activation.
@@ -321,7 +320,8 @@ injoignable, l'affichage retombe sur la base : jamais de valeur inventée.
 - Permissions communes aux investisseurs ; permissions staff ; permissions
   financières déléguées aux `admin` avec plafond et échéance.
 - `super_admin` possède un accès total explicite.
-- Les vues d'administration exigent en plus une MFA récente.
+- Les routes sensibles vérifient les permissions et appliquent une limitation
+  persistante des tentatives.
 
 ### Chiffrement
 

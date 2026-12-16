@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Middleware\EnsureActiveUserSession;
-use App\Http\Middleware\EnsureMfaVerified;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -25,7 +24,6 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => EnsureRole::class,
             'permission' => EnsurePermission::class,
-            'mfa' => EnsureMfaVerified::class,
             'session.active' => EnsureActiveUserSession::class,
         ]);
 

@@ -87,7 +87,7 @@ class WithdrawalLifecycleTest extends TestCase
 
     private function bookWithdrawal(User $admin, User $investor, int $amount = 100000): string
     {
-        $response = $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $response = $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-request.php', [
                 'user_id' => $investor->id,
                 'amount_xof' => $amount,
@@ -106,7 +106,7 @@ class WithdrawalLifecycleTest extends TestCase
         $admin = $this->createUser(['role' => 'admin']);
         $reference = $this->bookWithdrawal($admin, $investor);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-approval.php', [
                 'public_reference' => $reference,
                 'reason' => 'Conditions vérifiées par le service client',
@@ -122,14 +122,14 @@ class WithdrawalLifecycleTest extends TestCase
             'net_amount_xof' => 100000,
         ]);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-execution.php', [
                 'public_reference' => $reference,
             ])
             ->assertOk()
             ->assertJsonPath('status', 'executing');
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-payment.php', [
                 'public_reference' => $reference,
                 'provider_reference' => 'MOMO-2026-0001',
@@ -143,7 +143,7 @@ class WithdrawalLifecycleTest extends TestCase
             'provider_reference' => 'MOMO-2026-0001',
         ]);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-reconciliation.php', [
                 'public_reference' => $reference,
                 'note' => 'Rapprochement mensuel',
@@ -158,7 +158,7 @@ class WithdrawalLifecycleTest extends TestCase
         $admin = $this->createUser(['role' => 'admin']);
         $reference = $this->bookWithdrawal($admin, $investor);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-approval.php', [
                 'public_reference' => $reference,
                 'reason' => 'Conditions vérifiées par le service client',
@@ -167,7 +167,7 @@ class WithdrawalLifecycleTest extends TestCase
 
         $this->assertSame(400000, $this->walletBalance($investor));
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-failure.php', [
                 'public_reference' => $reference,
                 'reason' => 'Numéro Mobile Money invalide chez l’opérateur',
@@ -189,11 +189,11 @@ class WithdrawalLifecycleTest extends TestCase
             'reason' => 'Conditions vérifiées par le service client',
         ];
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-approval.php', $payload)
             ->assertOk();
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-approval.php', $payload)
             ->assertStatus(409)
             ->assertJsonPath('error', 'withdrawal_not_awaiting_approval');
@@ -207,14 +207,14 @@ class WithdrawalLifecycleTest extends TestCase
         $admin = $this->createUser(['role' => 'admin']);
         $reference = $this->bookWithdrawal($admin, $investor);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-approval.php', [
                 'public_reference' => $reference,
                 'reason' => 'Conditions vérifiées par le service client',
             ])
             ->assertOk();
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-payment.php', [
                 'public_reference' => $reference,
             ])
@@ -228,7 +228,7 @@ class WithdrawalLifecycleTest extends TestCase
         $reference = $this->bookWithdrawal($admin, $investor);
         $backOffice = $this->createUser(['role' => 'back_office']);
 
-        $this->actingAsWithActiveSession($backOffice, mfaVerified: true)
+        $this->actingAsWithActiveSession($backOffice)
             ->postJson('/api/v1/admin/withdrawal-approval.php', [
                 'public_reference' => $reference,
                 'reason' => 'Tentative non autorisée',
@@ -242,7 +242,7 @@ class WithdrawalLifecycleTest extends TestCase
         $admin = $this->createUser(['role' => 'admin']);
         $reference = $this->bookWithdrawal($admin, $investor, 100000);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-approval.php', [
                 'public_reference' => $reference,
                 'reason' => 'Conditions vérifiées par le service client',

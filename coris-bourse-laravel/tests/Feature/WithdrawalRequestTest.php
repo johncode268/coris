@@ -84,7 +84,7 @@ class WithdrawalRequestTest extends TestCase
         $investor = $this->eligibleInvestor();
         $admin = $this->createUser(['role' => 'admin']);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-request.php', [
                 'user_id' => $investor->id,
                 'amount_xof' => 80000,
@@ -127,7 +127,7 @@ class WithdrawalRequestTest extends TestCase
         $investor = $this->eligibleInvestor(100000);
         $admin = $this->createUser(['role' => 'admin']);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-request.php', [
                 'user_id' => $investor->id,
                 'amount_xof' => 80000,
@@ -146,7 +146,7 @@ class WithdrawalRequestTest extends TestCase
         $investor = $this->eligibleInvestor();
         $admin = $this->createUser(['role' => 'admin']);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-request.php', [
                 'user_id' => $investor->id,
                 'amount_xof' => 15000,
@@ -163,7 +163,7 @@ class WithdrawalRequestTest extends TestCase
         $investor = $this->eligibleInvestor();
         $admin = $this->createUser(['role' => 'admin']);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-request.php', [
                 'user_id' => $investor->id,
                 'amount_xof' => 80000,
@@ -175,7 +175,7 @@ class WithdrawalRequestTest extends TestCase
 
         $reference = (string) Withdrawal::query()->value('public_reference');
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/withdrawal-destination.php', [
                 'public_reference' => $reference,
             ])

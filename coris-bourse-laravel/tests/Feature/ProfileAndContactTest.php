@@ -88,7 +88,7 @@ class ProfileAndContactTest extends TestCase
         $this->assertTrue(Hash::check('NouveauMotDePasse!9876', (string) $investor->refresh()->password));
     }
 
-    public function test_phone_change_is_unavailable_without_sms_provider(): void
+    public function test_phone_change_endpoint_is_removed(): void
     {
         $investor = $this->createUser(['role' => 'investor', 'status' => 'active']);
 
@@ -96,8 +96,51 @@ class ProfileAndContactTest extends TestCase
             ->postJson('/api/v1/investor/profile-phone', [
                 'phone_e164' => '+22670000000',
             ])
-            ->assertStatus(503)
-            ->assertJsonPath('error', 'profile_phone_otp_unavailable');
+            ->assertNotFound();
+    }
+
+    public function test_investor_can_add_a_missing_phone_once(): void
+    {
+        $investor = $this->createUser([
+            'role' => 'investor',
+            'status' => 'created',
+            'phone_e164' => null,
+        ]);
+
+        $this->actingAsWithActiveSession($investor)
+            ->postJson('/api/v1/investor/phone', ['phone_e164' => '+2250700000000'])
+            ->assertOk()
+            ->assertJsonPath('ok', true);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $investor->id,
+            'phone_e164' => '+2250700000000',
+        ]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'profile.phone_added']);
+
+        $this->postJson('/api/v1/investor/phone', ['phone_e164' => '+2250700000001'])
+            ->assertStatus(409)
+            ->assertJsonPath('error', 'profile_phone_already_set');
+
+        $this->assertSame('+2250700000000', $investor->refresh()->phone_e164);
+    }
+
+    public function test_initial_phone_must_be_unique_and_in_e164_format(): void
+    {
+        $existing = $this->createUser(['phone_e164' => '+2250700000000']);
+        $investor = $this->createUser([
+            'role' => 'investor',
+            'status' => 'created',
+            'phone_e164' => null,
+        ]);
+
+        $this->actingAsWithActiveSession($investor)
+            ->postJson('/api/v1/investor/phone', ['phone_e164' => $existing->phone_e164])
+            ->assertStatus(409)
+            ->assertJsonPath('error', 'profile_phone_taken');
+
+        $this->postJson('/api/v1/investor/phone', ['phone_e164' => '22570000000'])
+            ->assertUnprocessable();
     }
 
     public function test_public_contact_is_persisted_and_referenced(): void
@@ -143,7 +186,7 @@ class ProfileAndContactTest extends TestCase
     {
         $backOffice = $this->createUser(['role' => 'back_office']);
 
-        $this->actingAsWithActiveSession($backOffice, mfaVerified: true)
+        $this->actingAsWithActiveSession($backOffice)
             ->getJson('/api/v1/data.php?view=admin.requests')
             ->assertOk()
             ->assertJsonPath('view', 'admin.requests');
@@ -164,7 +207,7 @@ class ProfileAndContactTest extends TestCase
             'locale' => 'fr',
         ]);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/contact-status', [
                 'reference' => $contact->public_reference,
                 'status' => 'acknowledged',
@@ -172,7 +215,7 @@ class ProfileAndContactTest extends TestCase
             ->assertOk()
             ->assertJsonPath('status', 'acknowledged');
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/contact-status', [
                 'reference' => $contact->public_reference,
                 'status' => 'resolved',
@@ -181,7 +224,7 @@ class ProfileAndContactTest extends TestCase
             ->assertOk()
             ->assertJsonPath('status', 'resolved');
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/contact-status', [
                 'reference' => $contact->public_reference,
                 'status' => 'acknowledged',

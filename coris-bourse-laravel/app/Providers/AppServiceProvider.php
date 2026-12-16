@@ -14,7 +14,7 @@ use Illuminate\Support\ServiceProvider;
 class AppServiceProvider extends ServiceProvider
 {
     /**
-     * Services métier partagés. Les autres services (AuditService, OtpService,
+     * Services métier partagés. Les autres services (AuditService,
      * LedgerService, etc.) sont résolus automatiquement par le conteneur.
      */
     public function register(): void

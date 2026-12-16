@@ -9,7 +9,6 @@ class SettingsSeeder extends Seeder
 {
     /** @var array<string, array{0: string, 1: string}> */
     private const DEFAULTS = [
-        'activation_deposit_xof' => ['100000', 'integer'],
         'withdrawal_deposit_cumulative_xof' => ['500000', 'integer'],
         'withdrawal_wait_days' => ['230', 'integer'],
         'deposit_min_xof' => ['10000', 'integer'],

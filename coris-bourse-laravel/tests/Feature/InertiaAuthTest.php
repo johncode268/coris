@@ -3,9 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use App\Support\Crypto;
-use App\Support\Totp;
+use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Socialite\Contracts\Provider;
+use Laravel\Socialite\Contracts\User as SocialiteUser;
+use Laravel\Socialite\Facades\Socialite;
 use Tests\TestCase;
 
 class InertiaAuthTest extends TestCase
@@ -69,17 +74,13 @@ class InertiaAuthTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_staff_password_step_requires_a_totp_code(): void
+    public function test_staff_can_log_in_without_a_totp_code(): void
     {
-        $secret = Totp::generateSecret();
-
         $staff = $this->createUser([
             'email' => 'admin@example.test',
             'password' => 'MotDePasse!2345',
             'role' => 'admin',
             'status' => 'active',
-            'totp_enabled' => true,
-            'totp_secret_ciphertext' => Crypto::encrypt($secret),
         ]);
 
         $response = $this->post('/login', [
@@ -87,30 +88,105 @@ class InertiaAuthTest extends TestCase
             'password' => 'MotDePasse!2345',
         ]);
 
-        $response->assertRedirect('/login');
-        $response->assertSessionHas('login_requires_totp', true);
-        $this->assertGuest();
+        $response->assertRedirect('/admin/dashboard');
+        $this->assertAuthenticatedAs($staff);
     }
 
-    public function test_registration_redirects_to_the_otp_step(): void
+    public function test_registration_creates_a_login_ready_account_without_otp(): void
     {
         $response = $this->post('/register', [
             'full_name' => 'Awa Traoré',
             'email' => 'awa.traore@example.test',
             'phone' => '+2250700000000',
             'country_code' => 'CI',
-            'channel' => 'email',
             'locale' => 'fr',
             'password' => 'MotDePasse!2345',
             'password_confirmation' => 'MotDePasse!2345',
             'terms_accepted' => true,
         ]);
 
-        $response->assertRedirect('/otp');
+        $response->assertRedirect('/login');
 
         $user = User::query()->where('email', 'awa.traore@example.test')->first();
         $this->assertNotNull($user);
         $this->assertSame('created', $user->status->value);
-        $this->assertSame($user->id, session('pending_otp_user_id'));
+        $this->assertDatabaseHas('accounts', ['user_id' => $user->id, 'status' => 'pending']);
+
+        $this->post('/login', [
+            'identifier' => $user->email,
+            'password' => 'MotDePasse!2345',
+        ])->assertRedirect('/investor/dashboard');
+    }
+
+    public function test_google_registration_button_is_enabled_when_socialite_is_configured(): void
+    {
+        config([
+            'services.google.client_id' => 'google-client',
+            'services.google.client_secret' => 'google-secret',
+        ]);
+
+        $this->get('/register')->assertInertia(
+            fn (Assert $page) => $page
+                ->component('Auth/Register')
+                ->where('googleEnabled', true),
+        );
+    }
+
+    public function test_google_callback_creates_a_login_ready_investor(): void
+    {
+        config([
+            'services.google.client_id' => 'google-client',
+            'services.google.client_secret' => 'google-secret',
+        ]);
+
+        $googleUser = \Mockery::mock(SocialiteUser::class);
+        $googleUser->shouldReceive('getId')->andReturn('google-user-123');
+        $googleUser->shouldReceive('getEmail')->andReturn('awa@example.test');
+        $googleUser->shouldReceive('getName')->andReturn('Awa Traoré');
+        $provider = \Mockery::mock(Provider::class);
+        $provider->shouldReceive('user')->once()->andReturn($googleUser);
+        Socialite::shouldReceive('driver')->with('google')->once()->andReturn($provider);
+
+        $this->get('/auth/google/callback')->assertRedirect('/investor/dashboard');
+
+        $user = User::query()->where('email', 'awa@example.test')->firstOrFail();
+        $this->assertSame('investor', $user->role->value);
+        $this->assertSame('created', $user->status->value);
+        $this->assertNotNull($user->email_verified_at);
+        $this->assertNull($user->phone_e164);
+        $this->assertDatabaseHas('accounts', ['user_id' => $user->id, 'status' => 'pending']);
+        $this->assertAuthenticatedAs($user);
+
+        $this->get('/investor/dashboard')->assertInertia(
+            fn (Assert $page) => $page->where('auth.activation.phone_required', true),
+        );
+    }
+
+    public function test_password_reset_uses_an_email_link_instead_of_an_otp(): void
+    {
+        Notification::fake();
+        $user = $this->createUser(['email' => 'awa@example.test']);
+
+        $this->post('/forgot-password', ['email' => $user->email])
+            ->assertRedirect('/forgot-password')
+            ->assertSessionHas('status');
+
+        Notification::assertSentTo($user, ResetPasswordNotification::class);
+        $notification = Notification::sent($user, ResetPasswordNotification::class)->first();
+        $this->assertNotNull($notification);
+
+        $this->get(route('password.reset', [
+            'token' => $notification->token,
+            'email' => $user->email,
+        ]))->assertOk();
+
+        $this->post('/reset-password', [
+            'email' => $user->email,
+            'token' => $notification->token,
+            'password' => 'NouveauMotDePasse!9876',
+            'password_confirmation' => 'NouveauMotDePasse!9876',
+        ])->assertRedirect('/login');
+
+        $this->assertTrue(Hash::check('NouveauMotDePasse!9876', (string) $user->refresh()->password));
     }
 }

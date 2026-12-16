@@ -2,9 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\UserSession;
-use App\Support\Crypto;
-use App\Support\Totp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -19,37 +16,21 @@ class RoleAccessMatrixTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_staff_full_login_with_totp(): void
+    public function test_staff_can_log_in_with_password_without_totp(): void
     {
-        $secret = Totp::generateSecret();
         $staff = $this->createUser([
             'email' => 'backoffice@example.test',
             'password' => 'MotDePasse!2345',
             'role' => 'back_office',
             'status' => 'active',
-            'totp_enabled' => true,
-            'totp_secret_ciphertext' => Crypto::encrypt($secret),
         ]);
 
-        // Un code TOTP invalide ne doit jamais ouvrir de session.
         $this->post('/login', [
             'identifier' => $staff->email,
             'password' => 'MotDePasse!2345',
-            'totp_code' => '000000',
-        ])->assertSessionHasErrors('identifier');
-
-        $this->assertGuest();
-
-        // Un code valide ouvre la session et élève la MFA.
-        $this->post('/login', [
-            'identifier' => $staff->email,
-            'password' => 'MotDePasse!2345',
-            'totp_code' => $this->totpCode($secret),
         ])->assertRedirect('/admin/dashboard');
 
         $this->assertAuthenticatedAs($staff);
-        $this->assertSame($staff->id, (int) UserSession::query()->value('user_id'));
-        $this->assertGreaterThan(0, (int) session('mfa_verified_at'));
     }
 
     public function test_investor_is_kept_out_of_administration_spaces(): void
@@ -68,7 +49,7 @@ class RoleAccessMatrixTest extends TestCase
     {
         $backOffice = $this->createUser(['role' => 'back_office']);
 
-        $this->actingAsWithActiveSession($backOffice, mfaVerified: true);
+        $this->actingAsWithActiveSession($backOffice);
 
         // Périmètre opérationnel : KYC, utilisateurs, ordres, dépôts, retraits.
         $this->get('/admin/dashboard')->assertOk();
@@ -97,7 +78,7 @@ class RoleAccessMatrixTest extends TestCase
     {
         $admin = $this->createUser(['role' => 'admin']);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true);
+        $this->actingAsWithActiveSession($admin);
 
         // Back-office + grand livre et opérations financières en lecture.
         $this->get('/admin/dashboard')->assertOk();
@@ -124,7 +105,7 @@ class RoleAccessMatrixTest extends TestCase
     {
         $superAdmin = $this->createUser(['role' => 'super_admin']);
 
-        $this->actingAsWithActiveSession($superAdmin, mfaVerified: true);
+        $this->actingAsWithActiveSession($superAdmin);
 
         $this->get('/super-admin/dashboard')->assertOk();
         $this->get('/admin/dashboard')->assertOk();
@@ -141,36 +122,5 @@ class RoleAccessMatrixTest extends TestCase
         ] as $view) {
             $this->getJson('/api/v1/data?view='.$view)->assertOk();
         }
-    }
-
-    public function test_staff_sensitive_actions_require_recent_mfa(): void
-    {
-        $admin = $this->createUser(['role' => 'admin']);
-
-        $this->actingAsWithActiveSession($admin, mfaVerified: false);
-
-        $this->getJson('/api/v1/data?view=admin.summary')
-            ->assertForbidden()
-            ->assertJsonPath('error', 'mfa_required');
-
-        $this->withSession(['mfa_verified_at' => time() - 3600]);
-
-        $this->getJson('/api/v1/data?view=admin.summary')
-            ->assertForbidden()
-            ->assertJsonPath('error', 'mfa_required');
-    }
-
-    private function totpCode(string $secret): string
-    {
-        $key = Totp::base32Decode($secret);
-        $counter = intdiv(time(), 30);
-        $hash = hash_hmac('sha1', pack('N2', 0, $counter), $key, true);
-        $index = ord($hash[19]) & 0x0F;
-        $binary = ((ord($hash[$index]) & 0x7F) << 24)
-            | ((ord($hash[$index + 1]) & 0xFF) << 16)
-            | ((ord($hash[$index + 2]) & 0xFF) << 8)
-            | (ord($hash[$index + 3]) & 0xFF);
-
-        return str_pad((string) ($binary % 1000000), 6, '0', STR_PAD_LEFT);
     }
 }

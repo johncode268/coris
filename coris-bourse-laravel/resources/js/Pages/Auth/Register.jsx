@@ -13,19 +13,12 @@ const COUNTRIES = [
     ['TG', 'Togo'],
 ];
 
-const CHANNELS = [
-    ['email', 'E-mail'],
-    ['sms', 'SMS'],
-    ['whatsapp', 'WhatsApp'],
-];
-
-export default function Register({ countries = COUNTRIES, channels = CHANNELS, status }) {
+export default function Register({ countries = COUNTRIES, status, googleEnabled = false }) {
     const { data, setData, post, processing, errors, reset } = useForm({
         full_name: '',
         email: '',
         phone: '',
         country_code: 'CI',
-        channel: channels[0]?.[0] ?? 'email',
         locale: 'fr',
         password: '',
         password_confirmation: '',
@@ -55,6 +48,23 @@ export default function Register({ countries = COUNTRIES, channels = CHANNELS, s
             }
         >
             <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+                {googleEnabled && (
+                    <>
+                        <a
+                            href="/auth/google/redirect"
+                            className="inline-flex w-full items-center justify-center gap-2.5 rounded-lg border-[1.5px] border-coris-line bg-white px-7 py-[13px] text-[15px] font-bold text-coris-ink transition hover:border-coris-blue hover:text-coris-blue"
+                        >
+                            Continuer avec Google
+                        </a>
+
+                        <div className="flex items-center gap-3 text-[12.5px] font-semibold uppercase tracking-[0.08em] text-coris-muted-2">
+                            <span className="h-px flex-1 bg-coris-line" />
+                            ou par formulaire
+                            <span className="h-px flex-1 bg-coris-line" />
+                        </div>
+                    </>
+                )}
+
                 <div className="flex flex-col">
                     <label htmlFor="full_name" className="mb-1.5 block text-[13px] font-bold tracking-[0.01em] text-coris-ink">Nom complet</label>
                     <input
@@ -126,33 +136,6 @@ export default function Register({ countries = COUNTRIES, channels = CHANNELS, s
                         />
                         {errors.phone && <span className="mt-1.5 block text-[12.5px] font-semibold text-coris-red">{errors.phone}</span>}
                     </div>
-                </div>
-
-                <div className="flex flex-col">
-                    <label htmlFor="channel" className="mb-1.5 block text-[13px] font-bold tracking-[0.01em] text-coris-ink">Recevoir les codes par</label>
-                    <select
-                        id="channel"
-                        name="channel"
-                        className="block w-full appearance-none rounded-lg border border-coris-line bg-white px-3.5 py-2.5 text-[15px] text-coris-ink shadow-coris-sm focus:border-coris-blue focus:outline-none focus:ring-4 focus:ring-coris-blue/10"
-                        value={data.channel}
-                        onChange={(e) => setData('channel', e.target.value)}
-                    >
-                        {channels.map((channel) => {
-                            const [value, label] = Array.isArray(channel)
-                                ? channel
-                                : [channel.value, channel.label];
-
-                            return (
-                                <option key={value} value={value}>
-                                    {label}
-                                </option>
-                            );
-                        })}
-                    </select>
-                    {errors.channel && <span className="mt-1.5 block text-[12.5px] font-semibold text-coris-red">{errors.channel}</span>}
-                    <span className="mt-1.5 block text-[12.5px] leading-snug text-coris-muted">
-                        Ce canal servira à vérifier votre contact et à sécuriser vos opérations.
-                    </span>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">

@@ -26,9 +26,8 @@ use Illuminate\Support\Facades\Route;
 | Frontend public et authentification (React + Inertia + Breeze)
 |--------------------------------------------------------------------------
 | Les pages React remplacent les écrans statiques d'authentification. Les
-| contrôleurs d'authentification réutilisent AuthService / OtpService afin de
-| conserver strictement le modèle de sécurité historique (sessions DB, TOTP,
-| OTP, audit chaîné).
+| contrôleurs d'authentification réutilisent les services applicatifs pour
+| conserver les sessions DB, la limitation des tentatives et l'audit chaîné.
 */
 
 Route::get('/', WelcomeController::class)->name('home');
@@ -81,32 +80,12 @@ Route::prefix('api/v1')->group(function (): void {
         Route::post($path, [RegistrationController::class, 'register']);
     }
 
-    foreach (['/auth/verify-otp', '/auth/verify-otp.php'] as $path) {
-        Route::post($path, [RegistrationController::class, 'verifyOtp']);
-    }
-
-    foreach (['/auth/resend-otp', '/auth/resend-otp.php'] as $path) {
-        Route::post($path, [RegistrationController::class, 'resendOtp']);
-    }
-
     foreach (['/auth/request-password-reset', '/auth/request-password-reset.php'] as $path) {
         Route::post($path, [RegistrationController::class, 'requestPasswordReset']);
     }
 
     foreach (['/auth/reset-password', '/auth/reset-password.php'] as $path) {
         Route::post($path, [RegistrationController::class, 'resetPassword']);
-    }
-
-    foreach (['/auth/mfa-setup/start', '/auth/mfa-setup/start.php'] as $path) {
-        Route::post($path, [SessionController::class, 'mfaStart'])->middleware('role:back_office,admin,super_admin');
-    }
-
-    foreach (['/auth/mfa-setup/verify', '/auth/mfa-setup/verify.php'] as $path) {
-        Route::post($path, [SessionController::class, 'mfaSetupVerify'])->middleware('role:back_office,admin,super_admin');
-    }
-
-    foreach (['/auth/mfa-verify', '/auth/mfa-verify.php'] as $path) {
-        Route::post($path, [SessionController::class, 'mfaVerify'])->middleware('role:back_office,admin,super_admin');
     }
 
     // Lectures métier (le contrôleur vérifie l'accès à chaque vue).
@@ -119,19 +98,14 @@ Route::prefix('api/v1')->group(function (): void {
         Route::post($path, [ContactController::class, 'store']);
     }
 
-    // Profil investisseur : nom, langue, numéro (OTP) et mot de passe.
+    // Profil investisseur : nom, langue et mot de passe.
     foreach (['/investor/profile', '/investor/profile.php'] as $path) {
         Route::post($path, [ProfileController::class, 'update'])
             ->middleware(['role:investor', 'permission:user.settings.read']);
     }
 
-    foreach (['/investor/profile-phone', '/investor/profile-phone.php'] as $path) {
-        Route::post($path, [ProfileController::class, 'requestPhoneChange'])
-            ->middleware(['role:investor', 'permission:user.settings.read']);
-    }
-
-    foreach (['/investor/profile-phone-confirm', '/investor/profile-phone-confirm.php'] as $path) {
-        Route::post($path, [ProfileController::class, 'confirmPhoneChange'])
+    foreach (['/investor/phone', '/investor/phone.php'] as $path) {
+        Route::post($path, [ProfileController::class, 'setInitialPhone'])
             ->middleware(['role:investor', 'permission:user.settings.read']);
     }
 
@@ -163,6 +137,13 @@ Route::prefix('api/v1')->group(function (): void {
         Route::get($path, [DepositController::class, 'status'])->middleware('role:investor');
     }
 
+    // Retraits : la demande est initiée par l'investisseur, la décision et
+    // l'exécution restent du ressort de l'administration.
+    foreach (['/investor/withdrawals', '/investor/withdrawals.php'] as $path) {
+        Route::post($path, [WithdrawalController::class, 'request'])
+            ->middleware(['role:investor', 'permission:user.withdrawals.read']);
+    }
+
     // Ordres de bourse : réception côté serveur, aucun prix d'exécution garanti.
     foreach (['/investor/orders', '/investor/orders.php'] as $path) {
         Route::post($path, [OrderController::class, 'place'])
@@ -172,101 +153,101 @@ Route::prefix('api/v1')->group(function (): void {
     // Back-office, administration et super-administration.
     foreach (['/admin/financial-operation', '/admin/financial-operation.php'] as $path) {
         Route::post($path, [AdminFinancialController::class, 'execute'])
-            ->middleware(['role:admin,super_admin', 'mfa']);
+            ->middleware(['role:admin,super_admin']);
     }
 
     // Remboursement d'un dépôt d'activation : super-administrateur uniquement.
     foreach (['/admin/activation-refund', '/admin/activation-refund.php'] as $path) {
         Route::post($path, [ActivationRefundController::class, 'refund'])
-            ->middleware(['role:super_admin', 'mfa']);
+            ->middleware(['role:super_admin']);
     }
 
     // Exécutions constatées auprès du courtier : aucune transmission automatique.
     foreach (['/admin/order-execution', '/admin/order-execution.php'] as $path) {
         Route::post($path, [AdminOrderController::class, 'execute'])
-            ->middleware(['role:admin,super_admin', 'permission:admin.orders.read', 'mfa']);
+            ->middleware(['role:admin,super_admin', 'permission:admin.orders.read']);
     }
 
     foreach (['/admin/order-cancellation', '/admin/order-cancellation.php'] as $path) {
         Route::post($path, [AdminOrderController::class, 'cancel'])
-            ->middleware(['role:admin,super_admin', 'permission:admin.orders.read', 'mfa']);
+            ->middleware(['role:admin,super_admin', 'permission:admin.orders.read']);
     }
 
     foreach (['/admin/order-retransmission', '/admin/order-retransmission.php'] as $path) {
         Route::post($path, [AdminOrderController::class, 'retransmit'])
-            ->middleware(['role:admin,super_admin', 'permission:admin.orders.read', 'mfa']);
+            ->middleware(['role:admin,super_admin', 'permission:admin.orders.read']);
     }
 
     foreach (['/admin/withdrawal-request', '/admin/withdrawal-request.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'book'])
-            ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.manage', 'mfa']);
+            ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.manage']);
     }
 
     foreach (['/admin/kyc-document', '/admin/kyc-document.php'] as $path) {
         Route::get($path, [KycController::class, 'document'])
-            ->middleware(['permission:admin.kyc.review', 'mfa']);
+            ->middleware(['permission:admin.kyc.review']);
     }
 
     foreach (['/admin/kyc-decision', '/admin/kyc-decision.php'] as $path) {
         Route::post($path, [KycController::class, 'decide'])
-            ->middleware(['permission:admin.kyc.review', 'mfa']);
+            ->middleware(['permission:admin.kyc.review']);
     }
 
     foreach (['/admin/withdrawal-decision', '/admin/withdrawal-decision.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'reject'])
-            ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.manage', 'mfa']);
+            ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.manage']);
     }
 
     foreach (['/admin/withdrawal-destination', '/admin/withdrawal-destination.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'destination'])
-            ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.manage', 'mfa']);
+            ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.manage']);
     }
 
     // Décision et exécution : réservées à l'administration.
     foreach (['/admin/withdrawal-approval', '/admin/withdrawal-approval.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'approve'])
-            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.approve', 'mfa']);
+            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.approve']);
     }
 
     foreach (['/admin/withdrawal-execution', '/admin/withdrawal-execution.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'execute'])
-            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute', 'mfa']);
+            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute']);
     }
 
     foreach (['/admin/withdrawal-payment', '/admin/withdrawal-payment.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'paid'])
-            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute', 'mfa']);
+            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute']);
     }
 
     foreach (['/admin/withdrawal-failure', '/admin/withdrawal-failure.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'fail'])
-            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute', 'mfa']);
+            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute']);
     }
 
     foreach (['/admin/withdrawal-reconciliation', '/admin/withdrawal-reconciliation.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'reconcile'])
-            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute', 'mfa']);
+            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute']);
     }
 
     // Traitement des demandes de contact (staff).
     foreach (['/admin/contact-status', '/admin/contact-status.php'] as $path) {
         Route::post($path, [ContactAdminController::class, 'status'])
-            ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.read', 'mfa']);
+            ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.read']);
     }
 
     foreach (['/super-admin/settings', '/super-admin/settings.php'] as $path) {
         Route::post($path, [SuperAdminController::class, 'updateSetting'])
-            ->middleware(['role:super_admin', 'mfa']);
+            ->middleware(['role:super_admin']);
     }
 
     foreach (['/super-admin/staff', '/super-admin/staff.php'] as $path) {
         Route::post($path, [SuperAdminController::class, 'staff'])
-            ->middleware(['role:super_admin', 'mfa']);
+            ->middleware(['role:super_admin']);
     }
 
     foreach (['/super-admin/permissions', '/super-admin/permissions.php'] as $path) {
         Route::post($path, [SuperAdminController::class, 'permissions'])
-            ->middleware(['role:super_admin', 'mfa']);
+            ->middleware(['role:super_admin']);
     }
 });
 

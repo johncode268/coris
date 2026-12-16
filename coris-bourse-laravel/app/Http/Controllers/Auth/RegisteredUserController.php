@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Api\RegistrationController;
 use App\Http\Controllers\Controller;
-use App\Services\Otp\OtpDispatcher;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -15,7 +14,6 @@ class RegisteredUserController extends Controller
 {
     public function __construct(
         private readonly RegistrationController $registration,
-        private readonly OtpDispatcher $otp,
     ) {}
 
     public function create(): Response
@@ -31,24 +29,15 @@ class RegisteredUserController extends Controller
                 ['code' => 'SN', 'name' => 'Sénégal'],
                 ['code' => 'TG', 'name' => 'Togo'],
             ],
-            'channels' => $this->availableChannels(),
+            'googleEnabled' => $this->googleEnabled(),
             'status' => session('status'),
         ]);
     }
 
-    /** @return list<array{value: string, label: string}> */
-    private function availableChannels(): array
+    private function googleEnabled(): bool
     {
-        $labels = ['email' => 'E-mail', 'sms' => 'SMS', 'whatsapp' => 'WhatsApp'];
-        $channels = [];
-
-        foreach ($labels as $value => $label) {
-            if ($this->otp->sender($value) !== null) {
-                $channels[] = ['value' => $value, 'label' => $label];
-            }
-        }
-
-        return $channels;
+        return (string) config('services.google.client_id', '') !== ''
+            && (string) config('services.google.client_secret', '') !== '';
     }
 
     public function store(Request $request): RedirectResponse
@@ -68,7 +57,7 @@ class RegisteredUserController extends Controller
         }
 
         return redirect()
-            ->route('otp.show')
-            ->with('status', 'Un code de vérification vient d’être envoyé. Saisis-le pour activer ton compte.');
+            ->route('login')
+            ->with('status', 'Votre compte est créé. Connectez-vous pour commencer son activation.');
     }
 }

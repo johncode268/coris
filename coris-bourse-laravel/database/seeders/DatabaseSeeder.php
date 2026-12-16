@@ -12,6 +12,7 @@ class DatabaseSeeder extends Seeder
             AuditChainSeeder::class,
             SettingsSeeder::class,
             MarketSeeder::class,
+            DemoUsersSeeder::class,
         ]);
     }
 }

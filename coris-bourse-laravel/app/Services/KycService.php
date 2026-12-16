@@ -35,6 +35,7 @@ class KycService
             ->where('provider', SaspayClient::PROVIDER)
             ->where('purpose', 'activation')
             ->where('status', 'confirmed')
+            ->where('amount_xof', SettingsService::ACTIVATION_DEPOSIT_XOF)
             ->where('currency', 'XOF')
             ->whereNotNull('provider_verified_at')
             ->whereColumn('activation_required_xof', 'amount_xof')
@@ -48,7 +49,7 @@ class KycService
      */
     public function submit(User $user, array $fields, UploadedFile $document): KycSubmission
     {
-        if ($user->status?->value !== 'activation_pending') {
+        if (! in_array($user->status?->value, ['activation_pending', 'active'], true)) {
             throw new KycServiceException('activation_deposit_required', 409, 'Le dépôt d’activation doit être confirmé avant la soumission du KYC.');
         }
 
@@ -89,7 +90,7 @@ class KycService
                     ->lockForUpdate()
                     ->first();
 
-                if ($lockedUser->status?->value !== 'activation_pending'
+                if (! in_array($lockedUser->status?->value, ['activation_pending', 'active'], true)
                     || ($last && in_array($last->status, [KycStatus::Submitted, KycStatus::Approved], true))) {
                     throw new KycServiceException('kyc_state_changed', 409, 'Le dossier ne peut pas être soumis dans cet état.');
                 }
@@ -100,6 +101,7 @@ class KycService
                     ->where('provider', SaspayClient::PROVIDER)
                     ->where('purpose', 'activation')
                     ->where('status', 'confirmed')
+                    ->where('amount_xof', SettingsService::ACTIVATION_DEPOSIT_XOF)
                     ->where('currency', 'XOF')
                     ->whereNotNull('provider_verified_at')
                     ->whereColumn('activation_required_xof', 'amount_xof')
@@ -174,6 +176,7 @@ class KycService
                     ->where('provider', SaspayClient::PROVIDER)
                     ->where('purpose', 'activation')
                     ->where('status', 'confirmed')
+                    ->where('amount_xof', SettingsService::ACTIVATION_DEPOSIT_XOF)
                     ->where('currency', 'XOF')
                     ->whereNotNull('provider_verified_at')
                     ->whereColumn('activation_required_xof', 'amount_xof')
@@ -197,12 +200,19 @@ class KycService
             if ($decision === 'approve') {
                 $submission->user->forceFill(['status' => 'active'])->save();
 
+                $account = Account::query()->where('user_id', $submission->user_id)->first();
+
                 Account::query()->updateOrCreate(
                     ['user_id' => $submission->user_id],
-                    ['status' => 'active', 'activated_at' => now()],
+                    ['status' => 'active', 'activated_at' => $account?->activated_at ?? now()],
                 );
             } else {
-                $submission->user->forceFill(['status' => 'activation_pending'])->save();
+                // Un compte déjà validé par son dépôt d'activation reste actif :
+                // le refus KYC ne remet pas en cause l'ouverture de l'espace.
+                $account = Account::query()->where('user_id', $submission->user_id)->first();
+                $fallback = $account?->activated_at !== null ? 'active' : 'activation_pending';
+
+                $submission->user->forceFill(['status' => $fallback])->save();
             }
 
             $this->audit->record(

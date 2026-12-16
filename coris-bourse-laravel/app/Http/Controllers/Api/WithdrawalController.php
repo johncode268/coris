@@ -73,6 +73,60 @@ class WithdrawalController
         ], 202);
     }
 
+    public function request(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'amount_xof' => ['required', 'integer', 'min:1'],
+            'idempotency_key' => ['required', 'uuid'],
+            'destination_operator' => ['required', 'string', 'max:80'],
+            'destination_phone' => ['required', 'string', 'regex:/^\+[1-9][0-9]{6,14}$/'],
+        ]);
+
+        $investor = $request->user();
+
+        if (! $investor) {
+            return response()->json([
+                'error' => 'authentication_required',
+                'message' => 'Connecte-toi pour demander un retrait.',
+            ], 401);
+        }
+
+        if (! $this->rateLimit->allow('investor_withdrawal_request', (string) $investor->id, 5, 3600)) {
+            return response()->json([
+                'error' => 'withdrawal_rate_limited',
+                'message' => 'Trop de demandes. Réessaie plus tard.',
+            ], 429);
+        }
+
+        try {
+            $withdrawal = $this->withdrawals->requestByInvestor(
+                $investor,
+                (int) $data['amount_xof'],
+                $data['idempotency_key'],
+                trim($data['destination_operator']),
+                trim($data['destination_phone']),
+            );
+        } catch (\Throwable $error) {
+            if ($response = $this->errorFrom($error)) {
+                return $response;
+            }
+
+            report($error);
+
+            return response()->json([
+                'error' => 'withdrawal_request_unavailable',
+                'message' => 'La demande de retrait n’a pas pu être enregistrée.',
+            ], 503);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'status' => 'requested',
+            'public_reference' => $withdrawal->public_reference,
+            'message' => 'Votre demande est enregistrée pour examen par l’administration. Aucun débit n’a encore été effectué.',
+        ], 202);
+    }
+
     public function reject(Request $request): JsonResponse
     {
         $data = $request->validate([

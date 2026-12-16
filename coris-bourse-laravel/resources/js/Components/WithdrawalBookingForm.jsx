@@ -91,7 +91,7 @@ export default function WithdrawalBookingForm({ onBooked }) {
                     Initier un retrait pour un client
                 </h2>
                 <p className="mt-1 text-[14px] text-coris-muted">
-                    Réservé au personnel habilité avec MFA récente. La demande est instruite
+                    Réservé au personnel habilité. La demande est instruite
                     selon l’éligibilité du compte (KYC, seuil de dépôts, délai). Aucun fonds
                     n’est débité ni payé à ce stade.
                 </p>

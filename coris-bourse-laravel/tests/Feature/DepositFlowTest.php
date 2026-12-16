@@ -65,6 +65,31 @@ class DepositFlowTest extends TestCase
         $this->assertDatabaseCount('deposits', 0);
     }
 
+    public function test_activation_payment_requires_a_phone_number(): void
+    {
+        config([
+            'coris.saspay.enabled' => true,
+            'coris.saspay.xof_confirmed' => true,
+            'coris.saspay.secret_key' => 'sk_test_local',
+            'coris.saspay.base_url' => 'https://sandbox-api.saspay.me/api/v1',
+        ]);
+
+        $investor = $this->createUser([
+            'role' => 'investor',
+            'status' => 'created',
+            'phone_e164' => null,
+        ]);
+
+        $this->actingAsWithActiveSession($investor)
+            ->postJson('/api/v1/investor/activation-payment', [
+                'idempotency_key' => (string) Str::uuid(),
+            ])
+            ->assertStatus(409)
+            ->assertJsonPath('error', 'payment_phone_required');
+
+        $this->assertDatabaseCount('deposits', 0);
+    }
+
     public function test_activation_revenue_is_recognized_on_provider_confirmation_before_kyc(): void
     {
         $investor = $this->createUser(['role' => 'investor', 'status' => 'activation_pending']);
@@ -101,7 +126,7 @@ class DepositFlowTest extends TestCase
 
         // Aucun crédit du portefeuille client : le dépôt d'activation est une recette.
         $this->assertSame(0, $this->walletBalance($investor->id));
-        $this->assertSame('activation_pending', $investor->refresh()->status->value);
+        $this->assertSame('active', $investor->refresh()->status->value);
     }
 
     public function test_confirmed_general_deposit_credits_wallet_once(): void
@@ -155,6 +180,30 @@ class DepositFlowTest extends TestCase
         $this->assertSame('payment_terms_mismatch', $result['reason']);
         $this->assertSame('initiated', $deposit->refresh()->status->value);
         $this->assertSame(0, $this->walletBalance($investor->id));
+    }
+
+    public function test_activation_confirmation_rejects_a_non_fixed_amount(): void
+    {
+        $investor = $this->createUser(['role' => 'investor', 'status' => 'activation_pending']);
+        $deposit = $this->deposit($investor, 'activation', 150000, 150000);
+
+        $result = $this->app->make(ActivationPaymentService::class)->applyVerifiedEvent(
+            publicReference: $deposit->public_reference,
+            status: 'confirmed',
+            transactionId: 'ACT-'.Str::uuid(),
+            providerReference: $deposit->public_reference,
+            amountXof: 150000,
+            currency: 'XOF',
+        );
+
+        $this->assertSame('rejected', $result['status']);
+        $this->assertSame('payment_terms_mismatch', $result['reason']);
+        $this->assertSame('initiated', $deposit->refresh()->status->value);
+        $this->assertSame('activation_pending', $investor->refresh()->status->value);
+        $this->assertDatabaseMissing('ledger_transactions', [
+            'source_type' => 'activation_deposit_revenue',
+            'source_id' => $deposit->id,
+        ]);
     }
 
     public function test_deposit_status_is_not_exposed_for_another_user(): void

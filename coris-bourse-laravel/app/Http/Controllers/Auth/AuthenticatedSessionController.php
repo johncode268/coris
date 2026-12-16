@@ -19,8 +19,7 @@ class AuthenticatedSessionController extends Controller
     {
         return Inertia::render('Auth/Login', [
             'status' => $request->session()->get('status'),
-            'requiresTotp' => (bool) $request->session()->get('login_requires_totp', false),
-            'identifier' => (string) $request->session()->get('login_identifier', ''),
+            'googleEnabled' => $this->googleEnabled(),
         ]);
     }
 
@@ -34,28 +33,11 @@ class AuthenticatedSessionController extends Controller
             ]);
         }
 
-        if (! empty($result['requires_totp'])) {
-            $request->session()->put('login_requires_totp', true);
-            $request->session()->put('login_identifier', (string) $request->input('identifier'));
-
-            return redirect()
-                ->route('login')
-                ->with('status', 'Saisis le code à 6 chiffres de ton application d’authentification.');
-        }
-
-        if (! empty($result['totp_setup_required'])) {
-            throw ValidationException::withMessages([
-                'identifier' => 'Ce compte du personnel doit faire réinitialiser son facteur TOTP par le super-administrateur.',
-            ]);
-        }
-
         if (empty($result['ok']) || ! isset($result['user'])) {
             throw ValidationException::withMessages([
-                'identifier' => 'Identifiant, mot de passe ou code TOTP incorrect.',
+                'identifier' => 'Identifiant ou mot de passe incorrect.',
             ]);
         }
-
-        $request->session()->forget(['login_requires_totp', 'login_identifier']);
 
         return redirect()->intended($result['user']->role?->home() ?? '/');
     }
@@ -65,5 +47,11 @@ class AuthenticatedSessionController extends Controller
         $this->auth->logout($request);
 
         return redirect()->route('home')->with('status', 'Vous êtes déconnecté.');
+    }
+
+    private function googleEnabled(): bool
+    {
+        return (string) config('services.google.client_id', '') !== ''
+            && (string) config('services.google.client_secret', '') !== '';
     }
 }

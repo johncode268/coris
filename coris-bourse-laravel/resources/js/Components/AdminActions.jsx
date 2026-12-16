@@ -324,7 +324,7 @@ export function PermissionRowActions({ row, onDone }) {
 
 export function SettingsEditor({ onDone }) {
     const [form, setForm] = useState({
-        setting_key: 'activation_deposit_xof',
+        setting_key: 'withdrawal_deposit_cumulative_xof',
         setting_value: '',
         reason: '',
     });
@@ -333,7 +333,6 @@ export function SettingsEditor({ onDone }) {
     const [done, setDone] = useState(null);
 
     const keys = [
-        'activation_deposit_xof',
         'withdrawal_deposit_cumulative_xof',
         'withdrawal_wait_days',
         'deposit_min_xof',
@@ -454,7 +453,7 @@ export function StaffCreatePanel({ onDone }) {
         <form className="mb-5 rounded-2xl border border-coris-line bg-white p-5 shadow-coris-sm" onSubmit={submit}>
             <h2 className="font-head text-[16px] font-bold text-coris-ink">Créer un compte personnel</h2>
             <p className="mt-1 text-[13.5px] text-coris-muted">
-                Le mot de passe temporaire et le secret TOTP ne sont affichés qu’une seule fois.
+                Le mot de passe temporaire est affiché une seule fois.
             </p>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -501,7 +500,6 @@ export function StaffCreatePanel({ onDone }) {
                 {created && (
                     <Alert tone="success" title="Compte créé — identifiants à usage unique">
                         Identifiant : {created.staff?.username} · Mot de passe : {created.initial_password} ·
-                        Secret TOTP : {created.totp_secret}
                     </Alert>
                 )}
                 <button type="submit" className={`${BTN} w-fit px-4 py-2`} disabled={busy}>

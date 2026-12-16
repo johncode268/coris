@@ -36,7 +36,7 @@ abstract class TestCase extends BaseTestCase
      * `EnsureActiveUserSession` vérifie le jeton haché en base, pas seulement
      * le guard Laravel.
      */
-    protected function actingAsWithActiveSession(User $user, bool $mfaVerified = false): static
+    protected function actingAsWithActiveSession(User $user): static
     {
         $token = hash('sha256', 'test-session:'.$user->id.':'.bin2hex(random_bytes(12)));
 
@@ -51,11 +51,6 @@ abstract class TestCase extends BaseTestCase
             'db_session_token_hash' => $token,
             'role' => $user->role?->value,
         ];
-
-        // Explicitement réinitialiser l'élévation MFA pour que deux appels
-        // successifs dans un même test ne se contaminent pas (withSession
-        // fusionne les données de session).
-        $session['mfa_verified_at'] = $mfaVerified ? time() : null;
 
         $this->withSession($session);
 

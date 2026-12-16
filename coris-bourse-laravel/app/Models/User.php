@@ -17,6 +17,7 @@ class User extends Authenticatable
     protected $fillable = [
         'full_name',
         'email',
+        'google_id',
         'username',
         'phone_e164',
         'country_code',
@@ -24,9 +25,6 @@ class User extends Authenticatable
         'password',
         'role',
         'status',
-        'totp_secret_ciphertext',
-        'totp_enabled',
-        'totp_confirmed_at',
         'failed_login_count',
         'locked_until',
         'email_verified_at',
@@ -38,7 +36,6 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
-        'totp_secret_ciphertext',
     ];
 
     protected function casts(): array
@@ -48,8 +45,6 @@ class User extends Authenticatable
             'contact_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
             'locked_until' => 'datetime',
-            'totp_confirmed_at' => 'datetime',
-            'totp_enabled' => 'boolean',
             'failed_login_count' => 'integer',
             'password' => 'hashed',
             'role' => Role::class,

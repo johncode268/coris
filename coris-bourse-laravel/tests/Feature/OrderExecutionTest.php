@@ -103,7 +103,7 @@ class OrderExecutionTest extends TestCase
         $order = $this->pendingOrder($investor, 10);
         $admin = $this->createUser(['role' => 'admin']);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/order-execution', [
                 'order_reference' => $order->public_reference,
                 'fill_reference' => 'BRK-FILL-0001',
@@ -151,7 +151,7 @@ class OrderExecutionTest extends TestCase
         $order = $this->pendingOrder($investor, 5);
         $admin = $this->createUser(['role' => 'admin']);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/order-execution', [
                 'order_reference' => $order->public_reference,
                 'fill_reference' => 'BRK-FILL-OVER',
@@ -182,11 +182,11 @@ class OrderExecutionTest extends TestCase
             'executed_at' => now()->toIso8601String(),
         ];
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/order-execution', $payload)
             ->assertStatus(201);
 
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
+        $this->actingAsWithActiveSession($admin)
             ->postJson('/api/v1/admin/order-execution', $payload)
             ->assertStatus(200)
             ->assertJsonPath('duplicate', true);

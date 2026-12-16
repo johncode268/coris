@@ -2,8 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\OtpChannel;
-use App\Enums\OtpPurpose;
 use App\Models\User;
 use App\Models\UserSession;
 use Illuminate\Support\Facades\DB;
@@ -12,17 +10,15 @@ use Illuminate\Support\Facades\Hash;
 /**
  * Profil investisseur.
  *
- * Le nom et la langue sont modifiables librement ; le numéro de téléphone
- * n'est jamais changé sans un code OTP envoyé au nouveau numéro ; le mot de
- * passe exige l'ancien et révoque toutes les autres sessions. Chaque décision
- * est auditée et notifiée.
+ * Le nom et la langue sont modifiables librement ; un téléphone absent peut
+ * être ajouté une seule fois ; le mot de passe exige l'ancien et révoque les
+ * autres sessions. Chaque décision est auditée et notifiée.
  */
 class ProfileService
 {
     public function __construct(
         private readonly AuditService $audit,
         private readonly NotificationService $notifications,
-        private readonly OtpService $otp,
     ) {}
 
     public function update(User $actor, string $fullName, string $language): User
@@ -74,80 +70,34 @@ class ProfileService
         });
     }
 
-    /** Envoie un code de vérification au nouveau numéro. */
-    public function requestPhoneChange(User $actor, string $phone): void
+    public function setInitialPhone(User $actor, string $phone): User
     {
-        $phone = trim($phone);
-
-        if (preg_match('/^\+[1-9][0-9]{6,14}$/', $phone) !== 1) {
-            throw new ProfileServiceException('profile_phone_invalid', 422, 'Le numéro doit être au format international (+…).');
-        }
-
-        $taken = User::query()
-            ->where('phone_e164', $phone)
-            ->whereKeyNot($actor->id)
-            ->exists();
-
-        if ($taken) {
-            throw new ProfileServiceException('profile_phone_taken', 409, 'Ce numéro est déjà rattaché à un autre compte.');
-        }
-
-        $this->requirePhoneChannel();
-
-        try {
-            $this->otp->issue(
-                $actor,
-                $phone,
-                OtpChannel::Sms,
-                OtpPurpose::PhoneChange,
-                $actor->preferred_language === 'en' ? 'en' : 'fr',
-            );
-        } catch (ProfileServiceException $error) {
-            throw $error;
-        } catch (\Throwable) {
-            throw new ProfileServiceException('profile_phone_otp_unavailable', 503, 'Le code de vérification ne peut pas être envoyé maintenant.');
-        }
-    }
-
-    public function confirmPhoneChange(User $actor, string $phone, string $code): User
-    {
-        $phone = trim($phone);
-
-        if (preg_match('/^\+[1-9][0-9]{6,14}$/', $phone) !== 1) {
-            throw new ProfileServiceException('profile_phone_invalid', 422, 'Le numéro doit être au format international (+…).');
-        }
-
-        if ($this->otp->verify($actor, $phone, OtpChannel::Sms, OtpPurpose::PhoneChange, $code) !== true) {
-            throw new ProfileServiceException('profile_phone_code_invalid', 422, 'Le code de vérification est invalide ou expiré.');
-        }
-
         return DB::transaction(function () use ($actor, $phone) {
             $user = User::query()->whereKey($actor->id)->lockForUpdate()->firstOrFail();
 
-            if ($user->phone_e164 === $phone) {
-                return $user;
+            if ($user->phone_e164 !== null) {
+                if (hash_equals((string) $user->phone_e164, $phone)) {
+                    return $user;
+                }
+
+                throw new ProfileServiceException('profile_phone_already_set', 409, 'Le numéro de téléphone ne peut être renseigné qu’une seule fois.');
             }
 
-            $before = $user->phone_e164;
+            if (User::query()->where('phone_e164', $phone)->exists()) {
+                throw new ProfileServiceException('profile_phone_taken', 409, 'Ce numéro est déjà associé à un compte.');
+            }
 
-            $user->forceFill([
-                'phone_e164' => $phone,
-                'contact_verified_at' => now(),
-            ])->save();
+            $user->forceFill(['phone_e164' => $phone])->save();
 
             $this->audit->record(
-                'profile.phone_changed',
+                'profile.phone_added',
                 'user',
                 $user->id,
-                ['phone_e164' => $before],
-                ['phone_e164' => $phone],
+                ['phone_set' => false],
+                ['phone_set' => true],
                 $user->id,
                 $user->role?->value,
             );
-
-            $this->notifications->queue($user, 'profile.phone_changed', [
-                'phone_e164' => $phone,
-            ]);
 
             return $user->refresh();
         });
@@ -190,16 +140,5 @@ class ProfileService
 
             $this->notifications->queue($user, 'profile.password_changed', []);
         });
-    }
-
-    private function requirePhoneChannel(): void
-    {
-        if (! $this->otp->isAvailable(OtpChannel::Sms)) {
-            throw new ProfileServiceException(
-                'profile_phone_otp_unavailable',
-                503,
-                'Le changement de numéro n’est pas encore activé. Un canal SMS doit être configuré.',
-            );
-        }
     }
 }

@@ -21,13 +21,12 @@ class LoginRequest extends FormRequest
         return [
             'identifier' => ['required', 'string', 'max:254'],
             'password' => ['required', 'string', 'max:128'],
-            'totp_code' => ['nullable', 'string', 'max:6'],
             'remember' => ['nullable', 'boolean'],
         ];
     }
 
     /**
-     * @return array{ok: bool, limited?: bool, requires_totp?: bool, totp_setup_required?: bool, user?: User}
+     * @return array{ok: bool, limited?: bool, user?: User}
      */
     public function authenticate(): array
     {
@@ -35,7 +34,6 @@ class LoginRequest extends FormRequest
             $this,
             (string) $this->input('identifier'),
             (string) $this->input('password'),
-            (string) ($this->input('totp_code') ?? ''),
         );
     }
 }

@@ -16,8 +16,10 @@ export default function ActivationPaymentPanel({ onVerified }) {
     const activation = auth?.activation;
     const [busy, setBusy] = useState(false);
     const [checking, setChecking] = useState(false);
+    const [savingPhone, setSavingPhone] = useState(false);
     const [error, setError] = useState(null);
     const [message, setMessage] = useState(null);
+    const [phone, setPhone] = useState('');
     const [reference, setReference] = useState(activation?.pending_reference ?? null);
     const [checkoutUrl, setCheckoutUrl] = useState(activation?.checkout_url ?? null);
 
@@ -87,6 +89,25 @@ export default function ActivationPaymentPanel({ onVerified }) {
         }
     };
 
+    const savePhone = async (event) => {
+        event.preventDefault();
+        setSavingPhone(true);
+        setError(null);
+        setMessage(null);
+
+        try {
+            await api('/api/v1/investor/phone', {
+                method: 'POST',
+                body: { phone_e164: phone },
+            });
+            window.location.reload();
+        } catch (requestError) {
+            setError(requestError.payload?.message ?? requestError.message);
+        } finally {
+            setSavingPhone(false);
+        }
+    };
+
     if (!activation) return null;
 
     if (verified) {
@@ -129,6 +150,37 @@ export default function ActivationPaymentPanel({ onVerified }) {
                 {error && <Alert tone="err">{error}</Alert>}
                 {message && <Alert tone="info">{message}</Alert>}
 
+                {activation.available && activation.phone_required && (
+                    <form className="grid gap-3" onSubmit={savePhone}>
+                        <p className="text-[14px] text-coris-ink">
+                            Pour continuer, renseignez votre numéro au format international (ex. +225…).
+                            Il sera transmis au prestataire et ne pourra plus être modifié depuis le portail.
+                            Aucun code de vérification ne sera envoyé.
+                        </p>
+                        <label className="grid gap-1.5 text-[13px] font-semibold text-coris-ink" htmlFor="activation-phone">
+                            Numéro de téléphone
+                            <input
+                                id="activation-phone"
+                                type="tel"
+                                autoComplete="tel"
+                                inputMode="tel"
+                                pattern="^\+[1-9][0-9]{6,14}$"
+                                value={phone}
+                                onChange={(event) => setPhone(event.target.value)}
+                                required
+                                className="rounded-lg border border-coris-line px-3 py-2.5 text-[14px] font-normal outline-none focus:border-coris-blue focus:ring-2 focus:ring-coris-blue/15"
+                            />
+                        </label>
+                        <button
+                            type="submit"
+                            disabled={savingPhone}
+                            className="w-fit rounded-lg bg-coris-blue px-5 py-3 text-[14.5px] font-bold text-white transition hover:bg-coris-blue-d disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {savingPhone ? 'Enregistrement…' : 'Enregistrer mon numéro'}
+                        </button>
+                    </form>
+                )}
+
                 <div className="flex flex-wrap gap-3">
                     {checkoutUrl && (
                         <a
@@ -139,7 +191,7 @@ export default function ActivationPaymentPanel({ onVerified }) {
                         </a>
                     )}
 
-                    {!reference && activation.available && (
+                    {!reference && activation.available && !activation.phone_required && (
                         <button
                             type="button"
                             onClick={start}

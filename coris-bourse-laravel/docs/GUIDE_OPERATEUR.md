@@ -1,12 +1,11 @@
 # Guide opérateur
 
 Procédures quotidiennes du personnel CORIS BOURSE. Toute action sensible exige
-une session staff, un TOTP validé et, pour les opérations de back-office, une
-élévation MFA de moins de 15 minutes (bouton **Vérifier mon MFA**).
+une session staff et les permissions correspondant au rôle.
 
 ## 1. Prise de poste
 
-1. Se connecter sur `/login` avec identifiant/e-mail, mot de passe et code TOTP.
+1. Se connecter sur `/login` avec identifiant/e-mail et mot de passe.
 2. Vérifier que le bandeau indique le bon rôle (`back_office`, `admin`,
    `super_admin`).
 3. Consulter le **Tableau de bord** : dossiers KYC en attente, demandes de
@@ -164,9 +163,8 @@ Clés usuelles :
 
 ### Personnel
 
-La création affiche **une seule fois** le mot de passe temporaire et le secret
-TOTP. Les transmettre par un canal privé, puis vérifier que le compte se
-connecte et configure son TOTP.
+La création affiche **une seule fois** le mot de passe initial. Le transmettre
+par un canal privé, puis vérifier que le compte se connecte.
 
 ### Permissions financières
 

@@ -24,27 +24,22 @@ Toutes les routes métier existent sous deux formes : **URL propre** et **alias
 | Méthode | Chemin | Corps | Réponse |
 |---|---|---|---|
 | `GET` | `/session` | — | `{user, csrf_token, auth, activation}` |
-| `POST` | `/auth/login` | `identifier`, `password`, `totp_code?` | session ou `requires_totp` |
+| `POST` | `/auth/login` | `identifier`, `password` | session |
 | `POST` | `/auth/logout` | — | `{ok:true}` |
 | `GET` | `/auth/me` | — | profil courant |
-| `POST` | `/auth/register` | `full_name`, `email`, `phone_e164`, `country_code`, `username`, `password`, `password_confirmation` | `{ok:true}` + OTP |
-| `POST` | `/auth/verify-otp` | `challenge_id` ou `identifier`, `code` | `{ok:true}` |
-| `POST` | `/auth/resend-otp` | `identifier`, `channel` | réponse neutre |
-| `POST` | `/auth/request-password-reset` | `identifier` | réponse neutre |
-| `POST` | `/auth/reset-password` | `identifier`, `code`, `password`, `password_confirmation` | révoque les sessions |
-| `POST` | `/auth/mfa-setup/start` | — | `{factor_id, otpauth_url, qr_svg}` |
-| `POST` | `/auth/mfa-setup/verify` | `factor_id`, `code` | active le TOTP |
-| `POST` | `/auth/mfa-verify` | `code` | élévation MFA (15 min) |
+| `POST` | `/auth/register` | `full_name`, `email`, `phone`, `country_code`, `locale`, `password`, `password_confirmation`, `terms_accepted` | `{registered:true}` |
+| `POST` | `/auth/request-password-reset` | `email` | réponse neutre; envoie un lien e-mail |
+| `POST` | `/auth/reset-password` | `email`, `token`, `password`, `password_confirmation` | révoque les sessions |
 
-Le personnel (`back_office`, `admin`, `super_admin`) doit fournir un code TOTP.
-Les routes d'administration exigent une élévation MFA récente.
+La connexion Google est proposée par les routes web `/auth/google/redirect` et
+`/auth/google/callback` lorsque les variables OAuth sont configurées.
 
 ## Données du portail
 
 ### `GET /api/v1/data?view=…&page=1`
 
-Source unique des tableaux du portail. Le serveur vérifie le rôle, la
-permission, la MFA et applique un rate limit.
+Source unique des tableaux du portail. Le serveur vérifie le rôle et la
+permission, puis applique un rate limit.
 
 Réponse :
 
@@ -147,7 +142,8 @@ Réponse `201` :
 }
 ```
 
-Le montant est fixé par le serveur (`activation_deposit_xof`). `503
+Le montant est strictement fixé à **100 000 XOF** par le serveur. Le compte
+n'est activé qu'après confirmation serveur du paiement exact. `503
 payment_provider_unavailable` tant que Saspay est désactivé ou non confirmé en
 XOF.
 
@@ -205,13 +201,10 @@ Conditions : compte actif, dépôt d'activation confirmé et non consommé.
 | Méthode | Chemin | Corps | Effet |
 |---|---|---|---|
 | `POST` | `/api/v1/investor/profile` | `full_name`, `preferred_language` (`fr`/`en`) | met à jour l'identité, audité et notifié |
-| `POST` | `/api/v1/investor/profile-phone` | `phone_e164` | envoie un code OTP au **nouveau** numéro |
-| `POST` | `/api/v1/investor/profile-phone-confirm` | `phone_e164`, `code` (6 chiffres) | remplace le numéro vérifié |
+| `POST` | `/api/v1/investor/phone` | `phone_e164` (E.164) | renseigne une seule fois un téléphone absent; sans vérification OTP |
 | `POST` | `/api/v1/investor/change-password` | `current_password`, `password`, `password_confirmation` | exige l'ancien mot de passe, révoque les autres sessions |
 
-Le changement de numéro reste indisponible (`503 profile_phone_otp_unavailable`)
-tant qu'aucun canal SMS n'est configuré : aucun numéro n'est modifié sans
-preuve de possession.
+Un numéro déjà enregistré ne peut pas être remplacé depuis le portail.
 
 ## Contact
 
@@ -310,8 +303,6 @@ Aucun montant, aucune référence et aucun identifiant client n'y figure.
 | `broker_disabled` | 503 | Connecteur courtier non configuré |
 | `order_not_transmittable` | 409 | Seul un ordre `pending` peut être retransmis |
 | `profile_current_password_invalid` | 422 | Ancien mot de passe incorrect |
-| `profile_phone_taken` | 409 | Numéro déjà rattaché à un autre compte |
-| `profile_phone_otp_unavailable` | 503 | Aucun canal SMS configuré |
 | `contact_duplicate` / `contact_rate_limited` | 429 | Dépôt trop rapproché ou trop fréquent |
 | `contact_status_transition_invalid` | 409 | Transition de traitement non autorisée |
 | `withdrawal_approval_unavailable` / `withdrawal_execution_unavailable` | 409 | État incompatible avec l'action |

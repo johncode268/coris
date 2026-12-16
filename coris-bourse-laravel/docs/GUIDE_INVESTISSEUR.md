@@ -6,10 +6,12 @@ promet jamais une exécution ou un paiement avant confirmation du partenaire.
 ## 1. Créer son compte
 
 1. Ouvrir `/register`.
-2. Renseigner nom complet, e-mail, téléphone (format international), pays,
-   identifiant et un mot de passe fort.
-3. Valider le code OTP reçu (e-mail, SMS ou WhatsApp selon la configuration).
-4. Se connecter sur `/login`.
+2. Renseigner les informations demandées et choisir un mot de passe fort, ou
+   utiliser **Continuer avec Google** si la connexion Google est disponible.
+3. Se connecter sur `/login` avec son e-mail et son mot de passe, ou Google.
+4. Si Google n'a pas transmis de numéro, saisir son téléphone au format
+   international avant de payer. Cette saisie est unique et sans code de
+   vérification; le numéro ne pourra plus être modifié depuis le portail.
 
 Un compte nouvellement créé n'est pas encore actif : il doit passer par le
 dépôt d'activation puis le KYC.
@@ -17,13 +19,14 @@ dépôt d'activation puis le KYC.
 ## 2. Régler le dépôt d'activation
 
 1. Aller dans **Vérification KYC** (ou au tableau de bord).
-2. Le montant requis est affiché (100 000 XOF par défaut, fixé par CORIS).
+2. Le montant requis est fixé à **100 000 XOF**.
 3. Cliquer sur **Payer mon dépôt d'activation** : une page de paiement Saspay
    s'ouvre.
 4. Choisir le moyen de paiement et valider.
 5. Revenir au portail et cliquer sur **Vérifier le statut**.
 
-Le simple retour du navigateur ne vaut **pas** confirmation : le statut est
+Le compte n'est activé qu'après confirmation serveur du dépôt exact de
+100 000 XOF. Le simple retour du navigateur ne vaut **pas** confirmation : le statut est
 revérifié côté serveur auprès de Saspay. Tant que le statut reste « en
 attente », ne créez pas un second paiement.
 
@@ -100,21 +103,19 @@ avant confirmation du partenaire.
 Dans **Mon espace → Paramètres** :
 
 - le nom et la langue peuvent être changés librement ;
-- le numéro de téléphone n'est remplacé qu'après réception d'un code envoyé au
-  **nouveau** numéro ;
+- un numéro déjà enregistré ne peut pas être modifié depuis le portail ;
 - le mot de passe exige l'ancien et révoque toutes les autres sessions.
 
 ### Contacter CORIS
 
 Le formulaire **Contact** est enregistré par le portail (pas de lien mailto) :
 vous recevez une référence de suivi, et l'équipe répond à l'adresse indiquée.
-N'envoyez jamais de mot de passe, de code OTP ou de photo de document par ce
-formulaire.
+N'envoyez jamais de mot de passe ni de photo de document par ce formulaire.
 
 ## 8. Notifications et sécurité
 
 - **Notifications** liste les messages qui vous ont été adressés.
-- Ne communiquez jamais votre mot de passe ni votre code TOTP.
+- Ne communiquez jamais votre mot de passe.
 - Un e-mail inattendu doit être signalé au support : CORIS ne demande jamais de
   code par téléphone.
 

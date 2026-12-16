@@ -8,11 +8,10 @@ progressivement le couple PHP procédural + Supabase/Vercel.
 ## Frontend React + Inertia
 
 Le front public et le portail connecté sont servis par **React 18 + Inertia 2**
-via Vite. L'authentification reprend la structure de **Laravel Breeze** (routes
-`login`, `register`, `password.*`, `logout`, `mfa.setup`) mais réutilise
-intégralement les services de sécurité existants (`AuthService`, `OtpService`,
-`RegistrationController`) : sessions en base, révocation, TOTP du personnel,
-codes OTP et journal d'audit chaîné.
+via Vite. L'authentification reprend les parcours de **Laravel Breeze**
+(`login`, `register`, `password.*`, `logout`) et les services existants
+(`AuthService`, `RegistrationController`) : sessions en base, révocation,
+connexion Google via Socialite et journal d'audit chaîné.
 
 Le design reproduit `coris-bourse.com` : mêmes jetons de couleur
 (`coris-blue #1a4f9c`, `coris-red #ce1b2d`, `coris-ink #16223c`…), mêmes polices
@@ -46,22 +45,23 @@ Pages React :
   publiques (`Components/MarketTicker.jsx`, animé par `animate-marquee`) et
   cote complète sur `/marche` (indices, volume, capitalisation, recherche,
   actualisation) ;
-- `/login`, `/register`, `/otp`, `/forgot-password`, `/reset-password`,
-  `/mfa-setup` : parcours d'authentification ;
+- `/login`, `/register`, `/forgot-password`, `/reset-password` :
+  authentification simple et récupération par lien e-mail ;
 - `/investor/{page}`, `/admin/{page}`, `/super-admin/{page}` : portail connecté,
   avec le même contrôle de rôle que les endpoints `/api/v1/*`.
 
 Aucune page HTML n'est servie : les fichiers `public/**/*.html` et l'ancien
-bundle statique (`public/assets/*.js`, `*.css`) ont été supprimés. Seuls les
-endpoints `/api/v1/...` (ainsi que leurs alias `.php`) restent inchangés.
+bundle statique (`public/assets/*.js`, `*.css`) ont été supprimés. Les
+endpoints métier `/api/v1/...` (ainsi que leurs alias `.php`) restent
+disponibles; les anciennes routes OTP/MFA ont été retirées.
 
 ## Ce que fait ce projet
 
 - Authentification session + CSRF, rôles `investor`, `back_office`, `admin`,
   `super_admin` et permissions dérivées.
-- Inscription, vérification OTP (e-mail, SMS, WhatsApp), réinitialisation de mot
-  de passe.
-- TOTP obligatoire pour le personnel, avec élévation MFA récente.
+- Inscription et connexion par mot de passe ou Google (Socialite),
+  réinitialisation par lien e-mail.
+- Activation du compte après confirmation d'un premier dépôt exact de 100 000 XOF.
 - Dépôt d'activation Saspay : création idempotente, statut **jamais** accepté
   depuis une simple page de retour ; vérification serveur obligatoire.
 - KYC : dépôt chiffré AES-256-GCM, lecture auditée, décision approuver/rejeter.
@@ -169,9 +169,16 @@ php artisan coris:bootstrap-super-admin \
   --country=CI
 ```
 
-Le mot de passe (s'il n'est pas fourni) et le secret TOTP sont affichés **une
-seule fois**. Les transmettre par un canal privé, puis retirer la variable de
-confirmation de l'environnement.
+Le mot de passe initial est affiché **une seule fois**. Le transmettre par un
+canal privé, puis retirer la variable de confirmation de l'environnement.
+
+## Comptes de test
+
+`php artisan db:seed` crée des comptes pour les quatre rôles en environnement
+local/test. En production, `DemoUsersSeeder` est désactivé par défaut et exige
+`CORIS_SEED_TEST_USERS=true` ainsi que des identifiants distincts et forts
+fournis via le gestionnaire de secrets. Le compte investisseur reste non actif
+tant que son dépôt d'activation de 100 000 XOF n'a pas été confirmé.
 
 ## Lancer l'application
 
@@ -207,8 +214,8 @@ reste optionnel et n'est pas versionné.
 Ils couvrent notamment :
 
 - session/CSRF et endpoint de statut ;
-- contrôle d'accès par rôle, permission et MFA ;
-- chiffrement KYC/retrait et TOTP RFC 6238 ;
+- contrôle d'accès par rôle et permission ;
+- chiffrement KYC/retrait et sessions auditées ;
 - chaîne d'audit et détection de falsification ;
 - règles de retrait (initiation staff, seuils, absence de mouvement de fonds) ;
 - ordres : KYC, fonds/titres, lots, idempotence et statut `pending` ;
@@ -238,10 +245,8 @@ composer lint:test   # vérifie le style sans modifier
   journalisée.
 - Les coordonnées de retrait sont chiffrées avec une clé dérivée (HKDF) et
   jamais renvoyées dans les listes.
-- Le personnel doit fournir un TOTP et disposer d'une élévation MFA de moins
-  de 15 minutes pour les opérations sensibles.
-- Rate limiting persistant en base pour les connexions, OTP, vues de données et
-  décisions.
+- Rate limiting persistant en base pour les connexions, réinitialisations,
+  vues de données et décisions.
 - Journaux d'audit append-only chaînés par SHA-256.
 
 ## Cours BRVM en direct

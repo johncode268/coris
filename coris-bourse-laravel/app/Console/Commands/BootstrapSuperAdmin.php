@@ -6,8 +6,6 @@ use App\Enums\Role;
 use App\Models\User;
 use App\Rules\StrongPassword;
 use App\Services\AuditService;
-use App\Support\Crypto;
-use App\Support\Totp;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -78,10 +76,8 @@ class BootstrapSuperAdmin extends Command
             return self::FAILURE;
         }
 
-        $totpSecret = Totp::generateSecret();
-
         try {
-            $user = DB::transaction(function () use ($name, $email, $country, $password, $totpSecret, $audit) {
+            $user = DB::transaction(function () use ($name, $email, $country, $password, $audit) {
                 $user = User::query()->create([
                     'full_name' => $name,
                     'email' => $email,
@@ -90,9 +86,6 @@ class BootstrapSuperAdmin extends Command
                     'password' => Hash::make($password),
                     'role' => Role::SuperAdmin,
                     'status' => 'active',
-                    'totp_secret_ciphertext' => Crypto::encrypt($totpSecret),
-                    'totp_enabled' => true,
-                    'totp_confirmed_at' => now(),
                     'contact_verified_at' => now(),
                 ]);
 
@@ -101,7 +94,7 @@ class BootstrapSuperAdmin extends Command
                     'user',
                     $user->id,
                     null,
-                    ['email' => $email, 'totp_enabled' => true],
+                    ['email' => $email],
                     null,
                     'system',
                 );
@@ -122,10 +115,8 @@ class BootstrapSuperAdmin extends Command
             $this->warn('Mot de passe initial (affiché une seule fois) : '.$password);
         }
 
-        $this->warn('Secret TOTP (affiché une seule fois) : '.$totpSecret);
-        $this->line('URI TOTP : '.Totp::provisioningUri($totpSecret, $user->email));
         $this->newLine();
-        $this->comment('Transmets ces valeurs par un canal privé, puis retire la confirmation de l’environnement.');
+        $this->comment('Transmets ce mot de passe par un canal privé, puis retire la confirmation de l’environnement.');
 
         return self::SUCCESS;
     }

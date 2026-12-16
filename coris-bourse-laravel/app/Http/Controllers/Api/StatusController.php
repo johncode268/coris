@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Services\AuditService;
-use App\Services\Otp\OtpDispatcher;
+use App\Services\Messaging\MessageSenderFactory;
 use App\Services\Saspay\SaspayClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -14,14 +14,16 @@ use Throwable;
  * Sonde de disponibilité publique.
  *
  * Elle ne divulgue aucun montant, aucune référence ni identifiant client :
- * uniquement des états (`ok`, `degraded`, `down`) et la disponibilité des
- * canaux configurés. Elle reste interrogeable sans authentification pour la
- * supervision externe.
+ * uniquement des états (`ok`, `degraded`, `down`). Elle reste interrogeable
+ * sans authentification pour la supervision externe.
  */
 class StatusController
 {
-    public function __invoke(SaspayClient $saspay, AuditService $audit, OtpDispatcher $otp): JsonResponse
-    {
+    public function __invoke(
+        SaspayClient $saspay,
+        AuditService $audit,
+        MessageSenderFactory $messaging,
+    ): JsonResponse {
         $components = [
             'database' => $this->databaseCheck(),
             'cache' => $this->cacheCheck(),
@@ -46,9 +48,9 @@ class StatusController
             'payment_provider' => $saspay->enabled() ? 'ready' : 'disabled',
             'components' => $components,
             'channels' => [
-                'email' => $this->channelState('email', $otp),
-                'sms' => $this->channelState('sms', $otp),
-                'whatsapp' => $this->channelState('whatsapp', $otp),
+                'email' => (string) config('mail.default', '') === '' ? 'disabled' : 'ready',
+                'sms' => $messaging->isAvailable('sms') ? 'ready' : 'disabled',
+                'whatsapp' => $messaging->isAvailable('whatsapp') ? 'ready' : 'disabled',
             ],
         ])->header('Cache-Control', 'no-store');
     }
@@ -117,15 +119,6 @@ class StatusController
             return $audit->verifyChain() ? 'ok' : 'down';
         } catch (Throwable) {
             return 'down';
-        }
-    }
-
-    private function channelState(string $channel, OtpDispatcher $otp): string
-    {
-        try {
-            return $otp->sender($channel) !== null ? 'ready' : 'disabled';
-        } catch (Throwable) {
-            return 'disabled';
         }
     }
 }

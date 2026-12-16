@@ -39,7 +39,7 @@ enum UserStatus: string
     public function allowedTransitions(): array
     {
         return match ($this) {
-            self::Created => [self::ContactVerified, self::Suspended],
+            self::Created => [self::ContactVerified, self::ActivationPending, self::Suspended],
             self::ContactVerified => [self::KycSubmitted, self::ActivationPending, self::Suspended],
             self::KycSubmitted => [self::KycApproved, self::ContactVerified, self::Suspended],
             self::KycApproved => [self::ActivationPending, self::Active, self::Suspended],

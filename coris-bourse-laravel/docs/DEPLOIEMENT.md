@@ -49,7 +49,11 @@ MAIL_USERNAME=...
 MAIL_PASSWORD=...
 MAIL_FROM_ADDRESS=no-reply@coris-bourse.com
 MAIL_FROM_NAME="CORIS BOURSE"
-CORIS_OTP_EMAIL_PROVIDER=smtp
+
+# Connexion Google via Laravel Socialite
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+GOOGLE_REDIRECT_URI=https://portail.coris-bourse.com/auth/google/callback
 
 # Saspay — serveur uniquement, jamais exposé au front.
 # Les noms sont sensibles à la casse sous Linux : toujours en MAJUSCULES.
@@ -94,6 +98,15 @@ php artisan view:cache
 `public/build` est versionné : `npm ci && npm run build` n'est nécessaire que
 si les sources React/CSS ont changé.
 
+Les comptes de démonstration sont créés uniquement en local/test par défaut.
+En production, ne les activez que pour une recette explicitement autorisée :
+définissez `CORIS_SEED_TEST_USERS=true` et les huit variables `CORIS_TEST_*`
+avec une adresse et un mot de passe fort, distincts pour chacun des quatre
+rôles. Stockez ces valeurs dans le gestionnaire de secrets, jamais dans Git.
+Le compte investisseur de test doit lui aussi effectuer un dépôt confirmé de
+100 000 XOF avant d'être activé. Pour lancer uniquement ce seeder après avoir
+configuré les secrets : `php artisan db:seed --class=DemoUsersSeeder --force`.
+
 Créer le premier super-administrateur :
 
 ```bash
@@ -105,7 +118,7 @@ php artisan coris:bootstrap-super-admin \
 unset CORIS_BOOTSTRAP_SUPER_ADMIN_CONFIRM
 ```
 
-Le mot de passe temporaire et le secret TOTP sont affichés **une seule fois**.
+Le mot de passe temporaire est affiché **une seule fois**.
 
 ### Droits fichiers
 
@@ -284,7 +297,7 @@ En cas d'échec :
 
 - [ ] `.env` de production complet, `APP_DEBUG=false`, HTTPS actif.
 - [ ] `CORIS_APP_KEY` sauvegardée et testée sur un document existant.
-- [ ] Migrations et seed exécutés ; premier super-admin créé ; TOTP vérifié.
+- [ ] Migrations et seed exécutés ; premier super-admin créé ; connexion et permissions vérifiées.
 - [ ] Saspay sandbox validé (XOF, webhook signé, statut revérifié) ; clés live
       installées seulement après recette.
 - [ ] Whitelist IP des payouts configurée côté Saspay (si activés).
@@ -294,7 +307,7 @@ En cas d'échec :
       planifiés ; vérification d'audit planifiée.
 - [ ] Si courtier non raccordé : procédure `coris:orders-export` /
       `coris:fills-import` testée et responsable désigné.
-- [ ] Si SMS/WhatsApp activés : fournisseur testé, OTP reçu, `channels` à
+- [ ] Si notifications SMS/WhatsApp activées : fournisseur testé et canaux à
       `ready` sur `/api/status`.
 - [ ] Accès serveur restreints, secrets hors dépôt, journaux sans données
       sensibles.

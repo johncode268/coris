@@ -40,21 +40,11 @@ class DataAuthorizationTest extends TestCase
             ->assertJsonPath('error', 'permission_denied');
     }
 
-    public function test_admin_data_requires_recent_mfa(): void
+    public function test_admin_can_read_permitted_data_without_mfa(): void
     {
         $admin = $this->createUser(['role' => 'admin']);
 
         $this->actingAsWithActiveSession($admin)
-            ->getJson('/api/v1/data.php?view=admin.summary')
-            ->assertForbidden()
-            ->assertJsonPath('error', 'mfa_required');
-    }
-
-    public function test_admin_with_recent_mfa_can_read_dashboard(): void
-    {
-        $admin = $this->createUser(['role' => 'admin']);
-
-        $this->actingAsWithActiveSession($admin, mfaVerified: true)
             ->getJson('/api/v1/data.php?view=admin.summary')
             ->assertOk()
             ->assertJsonPath('view', 'admin.summary');
@@ -64,7 +54,7 @@ class DataAuthorizationTest extends TestCase
     {
         $backOffice = $this->createUser(['role' => 'back_office']);
 
-        $this->actingAsWithActiveSession($backOffice, mfaVerified: true)
+        $this->actingAsWithActiveSession($backOffice)
             ->getJson('/api/v1/data.php?view=admin.ledger')
             ->assertForbidden()
             ->assertJsonPath('error', 'permission_denied');

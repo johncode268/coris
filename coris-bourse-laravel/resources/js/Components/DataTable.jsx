@@ -58,7 +58,6 @@ const LABELS = {
     enabled: 'Activé',
     expires_at: 'Expire le',
     granted_by: 'Accordé par',
-    totp_enabled: 'TOTP',
     preferred_language: 'Langue',
     phone_e164: 'Téléphone',
     legal_full_name: 'Nom légal',

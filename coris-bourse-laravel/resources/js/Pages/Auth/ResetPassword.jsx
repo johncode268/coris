@@ -2,9 +2,10 @@ import { useForm } from '@inertiajs/react';
 import AuthLayout, { AuthFooterLink } from '../../Layouts/AuthLayout';
 import { ShieldCheck } from '../../Components/Icons';
 
-export default function ResetPassword({ destination = 'votre compte', channel = 'email', status }) {
+export default function ResetPassword({ token, email = '', status }) {
     const { data, setData, post, processing, errors, reset } = useForm({
-        code: '',
+        token,
+        email,
         password: '',
         password_confirmation: '',
     });
@@ -19,11 +20,11 @@ export default function ResetPassword({ destination = 'votre compte', channel = 
             headTitle="Nouveau mot de passe — CORIS BOURSE"
             step="Réinitialisation"
             title="Choisissez un nouveau mot de passe"
-            lead={`Saisissez le code envoyé à ${destination} par ${channel === 'email' ? 'e-mail' : 'SMS'}, puis votre nouveau mot de passe.`}
+            lead="Saisissez le nouveau mot de passe de votre compte."
             status={status}
             footer={
                 <AuthFooterLink
-                    prompt="Code non reçu ?"
+                    prompt="Lien expiré ou invalide ?"
                     label="Recommencer"
                     href="/forgot-password"
                 />
@@ -31,61 +32,52 @@ export default function ResetPassword({ destination = 'votre compte', channel = 
         >
             <form onSubmit={submit} noValidate className="flex flex-col gap-4">
                 <div className="flex flex-col">
-                    <label htmlFor="code" className="mb-1.5 block text-[13px] font-bold tracking-[0.01em] text-coris-ink">Code de vérification</label>
+                    <label htmlFor="email" className="mb-1.5 block text-[13px] font-bold text-coris-ink">
+                        Adresse e-mail
+                    </label>
                     <input
                         className="block w-full rounded-lg border border-coris-line bg-white px-3.5 py-2.5 text-[15px] text-coris-ink shadow-coris-sm transition placeholder:text-coris-muted-2 focus:border-coris-blue focus:outline-none focus:ring-4 focus:ring-coris-blue/10 disabled:bg-coris-bg"
-                        id="code"
-                        name="code"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        placeholder="000000"
-                        value={data.code}
-                        onChange={(e) =>
-                            setData('code', e.target.value.replace(/\D/g, '').slice(0, 6))
-                        }
-                        aria-invalid={!!errors.code}
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        value={data.email}
+                        onChange={(event) => setData('email', event.target.value)}
+                        aria-invalid={!!errors.email}
                         required
                     />
-                    {errors.code && <span className="mt-1.5 block text-[12.5px] font-semibold text-coris-red">{errors.code}</span>}
+                    {errors.email && <span className="mt-1.5 block text-[12.5px] font-semibold text-coris-red">{errors.email}</span>}
                 </div>
 
                 <div className="flex flex-col">
-                    <label htmlFor="password" className="mb-1.5 block text-[13px] font-bold tracking-[0.01em] text-coris-ink">Nouveau mot de passe</label>
+                    <label htmlFor="password" className="mb-1.5 block text-[13px] font-bold text-coris-ink">Nouveau mot de passe</label>
                     <input
                         className="block w-full rounded-lg border border-coris-line bg-white px-3.5 py-2.5 text-[15px] text-coris-ink shadow-coris-sm transition placeholder:text-coris-muted-2 focus:border-coris-blue focus:outline-none focus:ring-4 focus:ring-coris-blue/10 disabled:bg-coris-bg"
                         id="password"
-                        name="password"
                         type="password"
                         autoComplete="new-password"
                         value={data.password}
-                        onChange={(e) => setData('password', e.target.value)}
+                        onChange={(event) => setData('password', event.target.value)}
                         aria-invalid={!!errors.password}
                         required
                     />
                     {errors.password && <span className="mt-1.5 block text-[12.5px] font-semibold text-coris-red">{errors.password}</span>}
                     <span className="mt-1.5 block text-[12.5px] leading-snug text-coris-muted">
-                        Au moins 12 caractères, avec majuscules, minuscules, chiffres et caractères
-                        spéciaux.
+                        Au moins 12 caractères et un mot de passe non courant.
                     </span>
                 </div>
 
                 <div className="flex flex-col">
-                    <label htmlFor="password_confirmation" className="mb-1.5 block text-[13px] font-bold tracking-[0.01em] text-coris-ink">Confirmation</label>
+                    <label htmlFor="password_confirmation" className="mb-1.5 block text-[13px] font-bold text-coris-ink">Confirmation</label>
                     <input
                         className="block w-full rounded-lg border border-coris-line bg-white px-3.5 py-2.5 text-[15px] text-coris-ink shadow-coris-sm transition placeholder:text-coris-muted-2 focus:border-coris-blue focus:outline-none focus:ring-4 focus:ring-coris-blue/10 disabled:bg-coris-bg"
                         id="password_confirmation"
-                        name="password_confirmation"
                         type="password"
                         autoComplete="new-password"
                         value={data.password_confirmation}
-                        onChange={(e) => setData('password_confirmation', e.target.value)}
+                        onChange={(event) => setData('password_confirmation', event.target.value)}
                         required
                     />
-                    {errors.password_confirmation && (
-                        <span className="mt-1.5 block text-[12.5px] font-semibold text-coris-red">{errors.password_confirmation}</span>
-                    )}
+                    {errors.password_confirmation && <span className="mt-1.5 block text-[12.5px] font-semibold text-coris-red">{errors.password_confirmation}</span>}
                 </div>
 
                 <button
