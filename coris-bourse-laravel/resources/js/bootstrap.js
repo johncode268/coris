@@ -9,6 +9,12 @@ export function csrfToken() {
     );
 }
 
+export function syncCsrfToken(token) {
+    if (typeof token !== 'string' || token === '') return;
+
+    document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', token);
+}
+
 export async function api(path, options = {}) {
     const headers = {
         Accept: 'application/json',

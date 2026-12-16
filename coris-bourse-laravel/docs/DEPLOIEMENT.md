@@ -105,7 +105,18 @@ avec une adresse et un mot de passe fort, distincts pour chacun des quatre
 rôles. Stockez ces valeurs dans le gestionnaire de secrets, jamais dans Git.
 Le compte investisseur de test doit lui aussi effectuer un dépôt confirmé de
 100 000 XOF avant d'être activé. Pour lancer uniquement ce seeder après avoir
-configuré les secrets : `php artisan db:seed --class=DemoUsersSeeder --force`.
+configuré les secrets dans un déploiement déjà en service, reconstruisez le
+cache de configuration avant de lancer le seeder :
+
+```bash
+php artisan config:clear
+php artisan db:seed --class="Database\Seeders\DemoUsersSeeder" --force
+php artisan config:cache
+```
+
+Le seeder ne lit pas les identifiants à chaque connexion. Il ne modifie pas le
+mot de passe d'un compte existant : gardez les mêmes variables que lors de sa
+création ou effectuez une réinitialisation contrôlée du mot de passe.
 
 Créer le premier super-administrateur :
 

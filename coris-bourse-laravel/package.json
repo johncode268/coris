@@ -8,6 +8,7 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
+        "test:js": "node --test tests/js/bootstrap.test.js",
         "lint": "pint",
         "lint:test": "pint --test"
     },
