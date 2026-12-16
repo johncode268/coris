@@ -71,7 +71,8 @@ app/
 ├── Support/                    Crypto historique, TOTP
 ├── Enums/                      Rôles, statuts, canaux, purposes
 ├── Rules/                      Mot de passe fort
-└── Console/Commands/           Bootstrap super-admin, vérification audit, envoi notifications
+├── Console/Commands/           Bootstrap, audit, notifications, rapprochement,
+│                               supervision, export courtier, import historique
 
 database/
 ├── migrations/                 Schéma canonique
@@ -101,19 +102,39 @@ Les contrôleurs ne portent pas de logique métier complexe. Ils :
   prestataire est désactivé, consultation de statut filtrée par propriétaire.
 - `KycService` : stockage chiffré, décision, activation du compte.
 - `OrderService` : réception des ordres, contrôles KYC/compte/lot/fonds/titres,
-  frais estimés, idempotence, statut `pending`.
+  frais estimés, bornes et plafond d'ordres ouverts, séance configurable,
+  idempotence, statut `pending`, puis transmission si un courtier est activé.
 - `OrderExecutionService` : constat des exécutions confirmées par le courtier
   (référence obligatoire), mise à jour des statuts, écritures en partie double
   et annulation motivée.
-- `WithdrawalService` : initiation par le personnel, règles de seuil/délai,
-  chiffrement de destination, refus, consultation auditée.
+- `OrderTransmissionService` + `OrderTransmitter` : connecteur courtier HTTP
+  générique (HMAC optionnel) ou adaptateur neutre ; un échec laisse l'ordre
+  `pending` et trace l'erreur.
+- `WithdrawalService` : cycle complet (enregistrement, refus, approbation
+  réservant les fonds, exécution, paiement constaté, échec avec restitution,
+  rapprochement), chiffrement de destination, consultations auditées.
+- `ActivationRefundService` : remboursement d'un dépôt d'activation, réservé au
+  `super_admin`, écriture `manager_activation_revenue_xof` → `cash_xof`.
+- `ProfileService` : nom/langue, changement de numéro par OTP, mot de passe et
+  révocation des autres sessions.
+- `ContactService` : dépôt public persisté, déduplication, notification interne,
+  transitions de traitement.
+- `MarketSessionService` : séance de marché (désactivée par défaut).
+- `MessageSenderFactory` + `HttpMessageSender` / `TwilioMessageSender` : envoi
+  SMS/WhatsApp des notifications ; `OtpDispatcher` gère aussi `provider=http`.
 - `AdminFinancialService` : dépôts/retraits internes administrés, plafonds de
   délégation, partie double et audit.
 - `LedgerService` : écritures en partie double idempotentes.
 - `AuditService` : chaîne d'audit append-only.
-- `NotificationService` : mise en file des notifications applicatives.
-- `SendNotifications` (`coris:send-notifications`) : envoi e-mail des messages
-  en file, avec tentatives bornées et journalisation des erreurs.
+- `NotificationService` : mise en file des notifications applicatives (email,
+  SMS, WhatsApp).
+- `SendNotifications` (`coris:send-notifications`) : envoi des messages en file,
+  avec tentatives bornées et journalisation des erreurs.
+- `ReconcileOperations` (`coris:reconcile`) et `SuperviseOperations`
+  (`coris:supervise`) : rapprochement et supervision exploitables par cron.
+- `OrdersExport` / `FillsImport` : repli CSV du connecteur courtier.
+- `ImportLegacy` (`coris:import-legacy`) : reprise historique idempotente,
+  lecture seule par défaut.
 - `SaspayClient` : client serveur de l'agrégateur Saspay (checkout hébergé,
   vérification de paiement, payouts désactivés, signature de webhook).
 - `RbacService` : permissions par rôle + permissions déléguées plafonnées.
@@ -252,12 +273,15 @@ injoignable, l'affichage retombe sur la base : jamais de valeur inventée.
 4. Frais estimés au taux `trading_fee_bps` (50 bps par défaut).
 5. L'ordre est enregistré `pending`, audité et notifié ; aucun prix
    d'exécution n'est garanti sans courtier/SGI raccordé.
-6. Lorsque le courtier confirme une exécution, le personnel habilité enregistre
+6. Si un connecteur courtier est activé, la transmission est tentée aussitôt :
+   succès → `submitted` + référence partenaire ; échec → l'ordre reste `pending`
+   avec l'erreur auditée. Sans connecteur, l'export CSV prend le relais.
+7. Lorsque le courtier confirme une exécution, le personnel habilité enregistre
    la ligne (référence d'exécution, quantité, prix, frais). Le service contrôle
    le reliquat, les limites et les disponibilités, passe l'ordre en
    `partially_filled` ou `filled`, et comptabilise en partie double. Un rejeu de
    la même référence est idempotent.
-7. Une annulation motivée est possible tant que l'ordre est ouvert ; les
+8. Une annulation motivée est possible tant que l'ordre est ouvert ; les
    exécutions déjà enregistrées ne sont pas annulées.
 
 ### Retrait
@@ -270,7 +294,11 @@ injoignable, l'affichage retombe sur la base : jamais de valeur inventée.
 4. 230 jours depuis l'activation.
 5. Montant ≥ 20 000 XOF, destination `+237` / XAF.
 6. La demande est seulement enregistrée (`requested`) : aucun débit ni paiement.
-7. La consultation de la destination est réservée aux rôles habilités et
+7. L'approbation (`admin.withdrawals.approve`) réserve les fonds
+   (`wallet_xof` → `withdrawal_hold_xof`) ; l'exécution est manuelle.
+8. Le paiement est constaté avec la référence du prestataire ; un échec motive
+   la restitution des fonds réservés.
+9. La consultation de la destination est réservée aux rôles habilités et
    journalisée.
 
 ## 6. Sécurité

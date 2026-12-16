@@ -149,7 +149,28 @@ Cron unique :
 Le planificateur exécute :
 
 - `coris:send-notifications --limit=100` chaque minute ;
+- `coris:reconcile` toutes les 15 minutes (dépôts en attente, retraits
+  anciens, notifications en échec, transactions déséquilibrées) ;
+- `coris:supervise` toutes les 10 minutes (base, file, stockage, audit) ;
 - `coris:verify-audit-chain` chaque jour à 03:15.
+
+Opérations manuelles utiles :
+
+```bash
+# Export des ordres à transmettre (repli sans connecteur courtier)
+php artisan coris:orders-export --path=/tmp/ordres.csv
+
+# Import des exécutions constatées (lecture seule par défaut)
+php artisan coris:fills-import --path=/tmp/executions.csv
+php artisan coris:fills-import --path=/tmp/executions.csv --confirm --actor=ops@coris-bourse.com
+
+# Reprise historique (lecture seule par défaut)
+php artisan coris:import-legacy --source=/tmp/legacy
+php artisan coris:import-legacy --source=/tmp/legacy --confirm="sauvegarde pg_dump 2026-12-16"
+```
+
+Les deux imports écrivent un rapport JSON horodaté (par défaut dans
+`storage/app/legacy-reports/` ou à côté du fichier CSV).
 
 Si des jobs Laravel sont introduits, ajouter un worker supervisé :
 
@@ -242,7 +263,13 @@ En cas d'échec :
 
 ## 8. Supervision
 
-- `/api/status` : sonde technique sans session.
+- `/api/status` : sonde technique sans session (`ok|degraded|down`,
+  composants et canaux disponibles, sans aucun montant).
+- `coris:supervise` : contrôle base, file, stockage, notifications, dépôts et
+  chaîne d'audit ; code de sortie 1 si un contrôle critique échoue et e-mail
+  d'alerte si `CORIS_ALERT_EMAIL` est défini.
+- `coris:reconcile` : rafraîchit les dépôts en attente et signale les
+  anomalies ; code de sortie 1 si une transaction est déséquilibrée.
 - Journaux : `storage/logs/laravel-*.log` (rotation quotidienne).
 - Surveiller :
   - `notification_jobs` en `failed` ;
@@ -263,7 +290,12 @@ En cas d'échec :
 - [ ] Whitelist IP des payouts configurée côté Saspay (si activés).
 - [ ] Mailer testé ; notifications `sent`.
 - [ ] Sauvegarde base + `storage/app/private` planifiée et restauration testée.
-- [ ] Cron `schedule:run` actif ; vérification d'audit planifiée.
+- [ ] Cron `schedule:run` actif ; `coris:reconcile` et `coris:supervise`
+      planifiés ; vérification d'audit planifiée.
+- [ ] Si courtier non raccordé : procédure `coris:orders-export` /
+      `coris:fills-import` testée et responsable désigné.
+- [ ] Si SMS/WhatsApp activés : fournisseur testé, OTP reçu, `channels` à
+      `ready` sur `/api/status`.
 - [ ] Accès serveur restreints, secrets hors dépôt, journaux sans données
       sensibles.
 - [ ] Procédure d'incident et contacts partenaires documentés.

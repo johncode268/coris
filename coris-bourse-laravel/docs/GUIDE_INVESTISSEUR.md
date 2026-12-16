@@ -55,6 +55,10 @@ d'activation confirmé** : le dépôt précédent est consommé.
 3. L'estimation et les frais s'affichent avant envoi.
 4. Après envoi, l'ordre est **reçu** (`pending`). Il n'est pas encore exécuté.
 
+Chaque ligne de la cote mène à une **fiche de la valeur** (`/marche/SYMBOL`) :
+dernier cours, variation, historique des cotations, lot de négociation, frais
+estimés et avertissement sur les risques.
+
 Un ordre au marché sans cours de référence disponible est refusé : utilisez un
 ordre à cours limité.
 
@@ -89,14 +93,32 @@ personnel pour un compte éligible :
 La demande est ensuite examinée. Aucun paiement n'est présenté comme effectué
 avant confirmation du partenaire.
 
-## 7. Notifications et sécurité
+## 7. Profil, sécurité et contact
+
+### Modifier son profil
+
+Dans **Mon espace → Paramètres** :
+
+- le nom et la langue peuvent être changés librement ;
+- le numéro de téléphone n'est remplacé qu'après réception d'un code envoyé au
+  **nouveau** numéro ;
+- le mot de passe exige l'ancien et révoque toutes les autres sessions.
+
+### Contacter CORIS
+
+Le formulaire **Contact** est enregistré par le portail (pas de lien mailto) :
+vous recevez une référence de suivi, et l'équipe répond à l'adresse indiquée.
+N'envoyez jamais de mot de passe, de code OTP ou de photo de document par ce
+formulaire.
+
+## 8. Notifications et sécurité
 
 - **Notifications** liste les messages qui vous ont été adressés.
 - Ne communiquez jamais votre mot de passe ni votre code TOTP.
 - Un e-mail inattendu doit être signalé au support : CORIS ne demande jamais de
   code par téléphone.
 
-## 8. Questions fréquentes
+## 9. Questions fréquentes
 
 **Pourquoi mon dépôt reste-t-il « en attente » ?**
 Le prestataire n'a pas encore confirmé la transaction. Utilisez « Vérifier le

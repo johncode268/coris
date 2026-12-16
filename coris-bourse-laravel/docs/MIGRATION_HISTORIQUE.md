@@ -158,3 +158,70 @@ et `event_hash` : l'intégrité serait rompue dès la première vérification.
 - Tableau de rapprochement signé.
 - Procédure de bascule et de retour arrière testée.
 - Preuve de vérification de la chaîne d'audit après import.
+
+## 8. Import automatisé (`coris:import-legacy`)
+
+```bash
+# Lecture seule : compte les lignes, signale les statuts inconnus
+php artisan coris:import-legacy --source=/tmp/legacy
+
+# Écriture : la confirmation cite la sauvegarde réalisée
+php artisan coris:import-legacy \
+  --source=/tmp/legacy \
+  --confirm="pg_dump du 2026-12-16 03:00, vérifié" \
+  --report=/tmp/rapport-import.json
+```
+
+Le dossier source contient les fichiers suivants (UTF-8, séparateur virgule,
+première ligne = en-têtes). Les colonnes inconnues sont ignorées ; les colonnes
+obligatoires manquantes font échouer la ligne, pas le fichier.
+
+### `users.csv`
+
+`legacy_id,full_name,email,username,phone_e164,country_code,preferred_language,password_hash,status,email_verified_at,contact_verified_at`
+
+- `legacy_id` obligatoire et unique ;
+- `password_hash` accepté s'il est déjà bcrypt (`$2…`) ou Argon2 (`$argon…`) ;
+  sinon un mot de passe aléatoire est posé et la ligne est signalée
+  « reconnexion obligatoire » ;
+- un e-mail déjà présent n'est jamais écrasé : la ligne est ignorée et signalée.
+
+### `accounts.csv`
+
+`user_legacy_id,status,activated_at,suspended_at` — une ligne par utilisateur
+(mise à jour si elle existe déjà).
+
+### `deposits.csv`
+
+`legacy_id,user_legacy_id,public_reference,provider,provider_reference,provider_transaction_id,country_code,operator_code,amount_xof,purpose,status,confirmed_at`
+
+Un dépôt mappé `confirmed` **sans** `provider_reference` est importé en
+`pending` et signalé : il ne crédite pas le portefeuille.
+
+### `withdrawals.csv`
+
+`legacy_id,user_legacy_id,public_reference,provider,amount_xof,fee_xof,destination_country,destination_operator,destination_last4,provider_reference,status,paid_at`
+
+### `orders.csv`
+
+`legacy_id,user_legacy_id,public_reference,symbol,side,order_type,quantity,limit_price_xof,reference_price_xof,estimated_fee_xof,status,broker_reference`
+
+Le symbole doit exister dans `instruments` (marché BRVM).
+
+### `fills.csv`
+
+`order_legacy_id,order_public_reference,provider_fill_reference,quantity,price_xof,fee_xof,executed_at`
+
+Idempotent par `provider_fill_reference`. Une exécution n'est importée que si
+l'ordre correspondant existe déjà.
+
+### Garanties
+
+- `--dry-run` implicite : sans `--confirm`, aucune écriture ;
+- chaque ligne est écrite dans sa propre transaction ;
+- `legacy_id` (ou la référence d'exécution) empêche tout doublon ;
+- un statut inconnu est listé dans le rapport et ignoré, jamais converti ;
+- un rapport JSON horodaté est écrit dans `storage/app/legacy-reports/` (ou via
+  `--report`) ;
+- aucun événement n'est inséré dans `audit_logs` : la chaîne d'audit n'est pas
+  recollée artificiellement (voir section 5).
