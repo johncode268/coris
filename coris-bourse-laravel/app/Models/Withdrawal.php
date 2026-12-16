@@ -14,6 +14,9 @@ class Withdrawal extends Model
         'destination_country', 'destination_phone_ciphertext',
         'destination_operator', 'destination_last4', 'provider_reference',
         'status', 'decision_reason', 'decided_by', 'decided_at', 'paid_at',
+        'requested_by', 'approved_by', 'approved_at', 'executed_by',
+        'executed_at', 'failed_by', 'failed_at', 'failure_reason',
+        'net_amount_xof', 'reconciled_at', 'reconcile_note', 'legacy_id',
     ];
 
     protected $hidden = [
@@ -27,9 +30,14 @@ class Withdrawal extends Model
             'amount_xaf' => 'integer',
             'fx_rate' => 'decimal:6',
             'fee_xof' => 'integer',
+            'net_amount_xof' => 'integer',
             'status' => WithdrawalStatus::class,
             'decided_at' => 'datetime',
             'paid_at' => 'datetime',
+            'approved_at' => 'datetime',
+            'executed_at' => 'datetime',
+            'failed_at' => 'datetime',
+            'reconciled_at' => 'datetime',
         ];
     }
 

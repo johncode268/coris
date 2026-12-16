@@ -34,6 +34,7 @@ class PageController extends Controller
         '/admin/orders' => ['admin.orders', 'Ordres', 'Administration'],
         '/admin/deposits' => ['admin.deposits', 'Dépôts', 'Administration'],
         '/admin/withdrawals' => ['admin.withdrawals', 'Retraits', 'Administration'],
+        '/admin/requests' => ['admin.requests', 'Demandes et réclamations', 'Administration'],
         '/admin/ledger' => ['admin.ledger', 'Grand livre', 'Administration'],
         '/admin/audit' => ['admin.audit', 'Journal d’audit', 'Administration'],
         '/admin/settings' => ['admin.settings', 'Paramètres', 'Administration'],

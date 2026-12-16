@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Services\ActivationRefundException;
 use App\Services\AdminFinancialServiceException;
 use App\Services\KycServiceException;
 use App\Services\OrderServiceException;
@@ -18,7 +19,8 @@ trait ApiResponds
             || $error instanceof KycServiceException
             || $error instanceof WithdrawalServiceException
             || $error instanceof OrderServiceException
-            || $error instanceof AdminFinancialServiceException) {
+            || $error instanceof AdminFinancialServiceException
+            || $error instanceof ActivationRefundException) {
             return response()->json([
                 'error' => $error->errorCode,
                 'message' => $error->getMessage(),

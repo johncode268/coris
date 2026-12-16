@@ -24,7 +24,7 @@ class WithdrawalController
             'amount_xof' => ['required', 'integer', 'min:1'],
             'idempotency_key' => ['required', 'uuid'],
             'destination_operator' => ['required', 'string', 'max:80'],
-            'destination_phone' => ['required', 'string', 'regex:/^\+237[0-9]{9}$/'],
+            'destination_phone' => ['required', 'string', 'regex:/^\+[1-9][0-9]{6,14}$/'],
         ]);
 
         if (! $this->rateLimit->allow('admin_withdrawal_booking', (string) $request->user()->id, 20, 3600)) {
@@ -144,6 +144,206 @@ class WithdrawalController
             'operator' => $result['operator'],
             'phone' => $result['phone'],
             'notice' => 'Consultation journalisée. Affiche ces coordonnées uniquement pour traiter cette demande.',
+        ]);
+    }
+
+    public function approve(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'public_reference' => ['required', 'uuid'],
+            'reason' => ['required', 'string', 'min:8', 'max:1000'],
+        ]);
+
+        if (! $this->rateLimit->allow('admin_withdrawal_approval', (string) $request->user()->id, 30, 900)) {
+            return response()->json([
+                'error' => 'withdrawal_rate_limited',
+                'message' => 'Trop de décisions. Réessaie plus tard.',
+            ], 429);
+        }
+
+        try {
+            $withdrawal = $this->withdrawals->approve(
+                $request->user(),
+                $data['public_reference'],
+                trim($data['reason']),
+            );
+        } catch (\Throwable $error) {
+            if ($response = $this->errorFrom($error)) {
+                return $response;
+            }
+
+            report($error);
+
+            return response()->json([
+                'error' => 'withdrawal_approval_unavailable',
+                'message' => 'L’approbation n’a pas pu être enregistrée.',
+            ], 503);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'status' => $withdrawal->status?->value,
+            'fee_xof' => $withdrawal->fee_xof,
+            'net_amount_xof' => $withdrawal->net_amount_xof,
+            'message' => 'Demande approuvée. Les fonds sont réservés sur le compte du client.',
+        ]);
+    }
+
+    public function execute(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'public_reference' => ['required', 'uuid'],
+        ]);
+
+        if (! $this->rateLimit->allow('admin_withdrawal_execution', (string) $request->user()->id, 30, 900)) {
+            return response()->json([
+                'error' => 'withdrawal_rate_limited',
+                'message' => 'Trop d’actions. Réessaie plus tard.',
+            ], 429);
+        }
+
+        try {
+            $withdrawal = $this->withdrawals->startExecution($request->user(), $data['public_reference']);
+        } catch (\Throwable $error) {
+            if ($response = $this->errorFrom($error)) {
+                return $response;
+            }
+
+            report($error);
+
+            return response()->json([
+                'error' => 'withdrawal_execution_unavailable',
+                'message' => 'Le passage en exécution n’a pas pu être enregistré.',
+            ], 503);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'status' => $withdrawal->status?->value,
+            'message' => 'La demande est marquée en cours d’exécution. Le paiement reste à constater.',
+        ]);
+    }
+
+    public function paid(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'public_reference' => ['required', 'uuid'],
+            'provider_reference' => ['required', 'string', 'min:4', 'max:160'],
+            'paid_at' => ['nullable', 'date', 'before_or_equal:now'],
+        ]);
+
+        if (! $this->rateLimit->allow('admin_withdrawal_payment', (string) $request->user()->id, 30, 900)) {
+            return response()->json([
+                'error' => 'withdrawal_rate_limited',
+                'message' => 'Trop d’actions. Réessaie plus tard.',
+            ], 429);
+        }
+
+        try {
+            $withdrawal = $this->withdrawals->markPaid(
+                $request->user(),
+                $data['public_reference'],
+                trim($data['provider_reference']),
+                $data['paid_at'] ?? null,
+            );
+        } catch (\Throwable $error) {
+            if ($response = $this->errorFrom($error)) {
+                return $response;
+            }
+
+            report($error);
+
+            return response()->json([
+                'error' => 'withdrawal_payment_unavailable',
+                'message' => 'Le paiement n’a pas pu être enregistré.',
+            ], 503);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'status' => $withdrawal->status?->value,
+            'provider_reference' => $withdrawal->provider_reference,
+            'message' => 'Paiement constaté et comptabilisé.',
+        ]);
+    }
+
+    public function fail(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'public_reference' => ['required', 'uuid'],
+            'reason' => ['required', 'string', 'min:8', 'max:1000'],
+        ]);
+
+        if (! $this->rateLimit->allow('admin_withdrawal_failure', (string) $request->user()->id, 30, 900)) {
+            return response()->json([
+                'error' => 'withdrawal_rate_limited',
+                'message' => 'Trop d’actions. Réessaie plus tard.',
+            ], 429);
+        }
+
+        try {
+            $withdrawal = $this->withdrawals->markFailed(
+                $request->user(),
+                $data['public_reference'],
+                trim($data['reason']),
+            );
+        } catch (\Throwable $error) {
+            if ($response = $this->errorFrom($error)) {
+                return $response;
+            }
+
+            report($error);
+
+            return response()->json([
+                'error' => 'withdrawal_failure_unavailable',
+                'message' => 'L’échec n’a pas pu être enregistré.',
+            ], 503);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'status' => $withdrawal->status?->value,
+            'message' => 'Échec enregistré. Les fonds retenus ont été restitués au client.',
+        ]);
+    }
+
+    public function reconcile(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'public_reference' => ['required', 'uuid'],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        if (! $this->rateLimit->allow('admin_withdrawal_reconciliation', (string) $request->user()->id, 30, 900)) {
+            return response()->json([
+                'error' => 'withdrawal_rate_limited',
+                'message' => 'Trop d’actions. Réessaie plus tard.',
+            ], 429);
+        }
+
+        try {
+            $withdrawal = $this->withdrawals->reconcile(
+                $request->user(),
+                $data['public_reference'],
+                trim((string) ($data['note'] ?? '')),
+            );
+        } catch (\Throwable $error) {
+            if ($response = $this->errorFrom($error)) {
+                return $response;
+            }
+
+            report($error);
+
+            return response()->json([
+                'error' => 'withdrawal_reconciliation_unavailable',
+                'message' => 'Le rapprochement n’a pas pu être enregistré.',
+            ], 503);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'status' => $withdrawal->status?->value,
+            'message' => 'Retrait rapproché et clôturé.',
         ]);
     }
 }

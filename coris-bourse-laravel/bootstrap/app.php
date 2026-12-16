@@ -61,6 +61,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 $status = 500;
             }
 
+            if ($e instanceof ValidationException) {
+                $status = 422;
+            }
+
             if ($e instanceof TokenMismatchException) {
                 $status = 419;
             }

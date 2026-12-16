@@ -26,6 +26,10 @@ return [
         'waiting_days' => 230,
         'destination_country' => 'CM',
         'destination_currency' => 'XAF',
+        // Frais déduits du montant demandé. `fee_bearer` vaut `beneficiary`
+        // (le client les supporte) ou `platform` (aucun frais client).
+        'fee_bps' => 0,
+        'fee_bearer' => 'beneficiary',
     ],
 
     'deposits' => [
@@ -35,12 +39,27 @@ return [
 
     'trading' => [
         'fee_bps' => 50,
+        // Séance de marché. `enforce` reste faux tant que le calendrier
+        // n'est pas contractualisé : aucune soumission n'est bloquée.
+        'session' => [
+            'enforce' => env('CORIS_ENFORCE_SESSION', false),
+            'timezone' => env('CORIS_MARKET_TIMEZONE', 'Africa/Ouagadougou'),
+            'days' => [1, 2, 3, 4, 5],
+            'open' => '09:00',
+            'close' => '15:30',
+        ],
+        'max_open_orders_per_user' => (int) env('CORIS_MAX_OPEN_ORDERS', 25),
+        'minimum_order_xof' => (int) env('CORIS_MIN_ORDER_XOF', 0),
+        'maximum_order_xof' => (int) env('CORIS_MAX_ORDER_XOF', 0),
     ],
 
     'activation' => [
         'default_deposit_xof' => 100_000,
         'minimum_deposit_xof' => 10_000,
         'maximum_deposit_xof' => 10_000_000,
+        // Le caractère remboursable reste une décision métier : l'opération
+        // n'est possible que si elle est explicitement activée.
+        'refund_enabled' => env('ACTIVATION_REFUND_ENABLED', false),
     ],
 
     'kyc' => [
@@ -109,5 +128,41 @@ return [
     'staff' => [
         'roles' => ['back_office', 'admin', 'super_admin'],
         'bootstrap_confirmation' => env('CORIS_BOOTSTRAP_SUPER_ADMIN_CONFIRM', ''),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Transmission des ordres à un courtier / SGI
+    |--------------------------------------------------------------------------
+    | Adaptateur HTTP générique : aucune sémantique n'est présumée au-delà de la
+    | référence retournée. Tant que `enabled` est faux ou que l'URL est vide,
+    | les ordres restent `pending` et ne sont jamais présentés comme transmis.
+    */
+    'broker' => [
+        'enabled' => env('BROKER_ENABLED', false),
+        'base_url' => env('BROKER_BASE_URL'),
+        'api_key' => env('BROKER_API_KEY'),
+        'hmac_secret' => env('BROKER_HMAC_SECRET'),
+        'timeout_seconds' => (int) env('BROKER_TIMEOUT_SECONDS', 15),
+        'submit_path' => env('BROKER_SUBMIT_PATH', '/orders'),
+        'status_path' => env('BROKER_STATUS_PATH', '/orders/{reference}'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Canaux de notification et supervision
+    |--------------------------------------------------------------------------
+    */
+    'notifications' => [
+        'sms' => env('CORIS_NOTIFY_SMS_PROVIDER', 'unset'),
+        'whatsapp' => env('CORIS_NOTIFY_WHATSAPP_PROVIDER', 'unset'),
+    ],
+
+    'alerts' => [
+        'email' => env('CORIS_ALERT_EMAIL'),
+        'notification_backlog_minutes' => (int) env('CORIS_ALERT_BACKLOG_MINUTES', 30),
+        'stale_deposit_minutes' => (int) env('CORIS_ALERT_STALE_DEPOSIT_MINUTES', 60),
+        'stale_withdrawal_hours' => (int) env('CORIS_ALERT_STALE_WITHDRAWAL_HOURS', 48),
+        'storage_min_free_percent' => (int) env('CORIS_ALERT_STORAGE_MIN_PERCENT', 10),
     ],
 ];

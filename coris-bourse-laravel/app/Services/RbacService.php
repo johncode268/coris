@@ -21,13 +21,20 @@ class RbacService
             'admin.dashboard.read', 'admin.users.read', 'admin.kyc.read',
             'admin.kyc.review', 'admin.instruments.read', 'admin.orders.read',
             'admin.deposits.read', 'admin.withdrawals.read', 'admin.requests.manage',
-            'notifications.read',
+            'admin.requests.read', 'notifications.read',
         ];
 
         return match ($role) {
             Role::Investor => $common,
             Role::BackOffice => $staff,
-            Role::Admin => [...$staff, 'admin.transactions.read', 'admin.users.profile.read', 'admin.financial_operations.read'],
+            Role::Admin => [
+                ...$staff,
+                'admin.transactions.read',
+                'admin.users.profile.read',
+                'admin.financial_operations.read',
+                'admin.withdrawals.approve',
+                'admin.withdrawals.execute',
+            ],
             Role::SuperAdmin => ['*'],
         };
     }

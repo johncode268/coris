@@ -15,6 +15,8 @@ class Deposit extends Model
         'payer_phone_ciphertext', 'amount_xof', 'activation_required_xof',
         'currency', 'purpose', 'status', 'provider_transaction_id',
         'checkout_url', 'confirmed_at', 'provider_verified_at',
+        'refunded_by', 'refunded_at', 'refund_reference', 'refund_reason',
+        'legacy_id',
     ];
 
     protected $hidden = [
@@ -29,6 +31,7 @@ class Deposit extends Model
             'status' => DepositStatus::class,
             'confirmed_at' => 'datetime',
             'provider_verified_at' => 'datetime',
+            'refunded_at' => 'datetime',
         ];
     }
 

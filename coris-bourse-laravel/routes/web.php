@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\ActivationPaymentController;
+use App\Http\Controllers\Api\ActivationRefundController;
 use App\Http\Controllers\Api\AdminFinancialController;
 use App\Http\Controllers\Api\AdminOrderController;
 use App\Http\Controllers\Api\DataController;
@@ -139,6 +140,12 @@ Route::prefix('api/v1')->group(function (): void {
             ->middleware(['role:admin,super_admin', 'mfa']);
     }
 
+    // Remboursement d'un dépôt d'activation : super-administrateur uniquement.
+    foreach (['/admin/activation-refund', '/admin/activation-refund.php'] as $path) {
+        Route::post($path, [ActivationRefundController::class, 'refund'])
+            ->middleware(['role:super_admin', 'mfa']);
+    }
+
     // Exécutions constatées auprès du courtier : aucune transmission automatique.
     foreach (['/admin/order-execution', '/admin/order-execution.php'] as $path) {
         Route::post($path, [AdminOrderController::class, 'execute'])
@@ -152,7 +159,7 @@ Route::prefix('api/v1')->group(function (): void {
 
     foreach (['/admin/withdrawal-request', '/admin/withdrawal-request.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'book'])
-            ->middleware(['role:admin,super_admin', 'permission:admin.requests.manage', 'mfa']);
+            ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.manage', 'mfa']);
     }
 
     foreach (['/admin/kyc-document', '/admin/kyc-document.php'] as $path) {
@@ -167,12 +174,38 @@ Route::prefix('api/v1')->group(function (): void {
 
     foreach (['/admin/withdrawal-decision', '/admin/withdrawal-decision.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'reject'])
-            ->middleware(['permission:admin.requests.manage', 'mfa']);
+            ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.manage', 'mfa']);
     }
 
     foreach (['/admin/withdrawal-destination', '/admin/withdrawal-destination.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'destination'])
-            ->middleware(['permission:admin.requests.manage', 'mfa']);
+            ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.manage', 'mfa']);
+    }
+
+    // Décision et exécution : réservées à l'administration.
+    foreach (['/admin/withdrawal-approval', '/admin/withdrawal-approval.php'] as $path) {
+        Route::post($path, [WithdrawalController::class, 'approve'])
+            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.approve', 'mfa']);
+    }
+
+    foreach (['/admin/withdrawal-execution', '/admin/withdrawal-execution.php'] as $path) {
+        Route::post($path, [WithdrawalController::class, 'execute'])
+            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute', 'mfa']);
+    }
+
+    foreach (['/admin/withdrawal-payment', '/admin/withdrawal-payment.php'] as $path) {
+        Route::post($path, [WithdrawalController::class, 'paid'])
+            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute', 'mfa']);
+    }
+
+    foreach (['/admin/withdrawal-failure', '/admin/withdrawal-failure.php'] as $path) {
+        Route::post($path, [WithdrawalController::class, 'fail'])
+            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute', 'mfa']);
+    }
+
+    foreach (['/admin/withdrawal-reconciliation', '/admin/withdrawal-reconciliation.php'] as $path) {
+        Route::post($path, [WithdrawalController::class, 'reconcile'])
+            ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute', 'mfa']);
     }
 
     foreach (['/super-admin/settings', '/super-admin/settings.php'] as $path) {

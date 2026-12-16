@@ -14,7 +14,8 @@ class Order extends Model
     protected $fillable = [
         'user_id', 'instrument_id', 'public_reference', 'idempotency_key',
         'side', 'order_type', 'quantity', 'limit_price_xof', 'reference_price_xof',
-        'estimated_fee_xof', 'status', 'broker_reference',
+        'estimated_fee_xof', 'status', 'broker_reference', 'transmitted_at',
+        'transmission_error', 'legacy_id',
     ];
 
     protected function casts(): array
@@ -27,6 +28,7 @@ class Order extends Model
             'limit_price_xof' => 'integer',
             'reference_price_xof' => 'integer',
             'estimated_fee_xof' => 'integer',
+            'transmitted_at' => 'datetime',
         ];
     }
 

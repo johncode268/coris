@@ -29,4 +29,28 @@ enum UserStatus: string
             self::Suspended => 'Suspendu',
         };
     }
+
+    /**
+     * Transitions autorisées. La suspension est réversible vers le dernier
+     * état utile connu, matérialisé ici par `contact_verified` ou `active`.
+     *
+     * @return list<self>
+     */
+    public function allowedTransitions(): array
+    {
+        return match ($this) {
+            self::Created => [self::ContactVerified, self::Suspended],
+            self::ContactVerified => [self::KycSubmitted, self::ActivationPending, self::Suspended],
+            self::KycSubmitted => [self::KycApproved, self::ContactVerified, self::Suspended],
+            self::KycApproved => [self::ActivationPending, self::Active, self::Suspended],
+            self::ActivationPending => [self::Active, self::Suspended],
+            self::Active => [self::Suspended],
+            self::Suspended => [self::ContactVerified, self::Active],
+        };
+    }
+
+    public function canTransitionTo(self $next): bool
+    {
+        return in_array($next, $this->allowedTransitions(), true);
+    }
 }

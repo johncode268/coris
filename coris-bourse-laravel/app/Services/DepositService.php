@@ -180,34 +180,54 @@ class DepositService
             throw new PaymentServiceException('deposit_not_found', 404, 'La tentative de dépôt est introuvable.');
         }
 
-        if (in_array($deposit->status, [DepositStatus::Initiated, DepositStatus::Pending], true)
-            && $deposit->provider_reference !== null) {
-            try {
-                $checkout = $this->client->fetchCheckoutStatus($deposit->provider_reference);
-                $transactionId = $checkout['transaction_id'];
-
-                if ($transactionId !== null && $transactionId !== '') {
-                    $status = $this->client->fetchPaymentStatus($transactionId);
-
-                    $this->payments->applyVerifiedEvent(
-                        publicReference: $deposit->public_reference,
-                        status: $status['status'],
-                        transactionId: $status['payment_id'],
-                        providerReference: $deposit->provider_reference,
-                        amountXof: $status['amount_xof'],
-                        currency: $status['currency'],
-                        eventId: null,
-                        isWebhook: false,
-                    );
-
-                    $deposit->refresh();
-                }
-            } catch (\Throwable) {
-                throw new PaymentServiceException('deposit_status_unavailable', 503, 'Le statut du dépôt ne peut pas être vérifié maintenant.');
-            }
+        try {
+            $this->refreshFromProvider($deposit);
+            $deposit->refresh();
+        } catch (PaymentServiceException $error) {
+            throw $error;
+        } catch (\Throwable) {
+            throw new PaymentServiceException('deposit_status_unavailable', 503, 'Le statut du dépôt ne peut pas être vérifié maintenant.');
         }
 
         return $this->payload($deposit);
+    }
+
+    /**
+     * Interroge le prestataire pour un dépôt Saspay encore en attente et
+     * applique le statut vérifié. Utilisé à la demande du client comme par la
+     * tâche de rapprochement. Ne fait rien si le dépôt est déjà terminal.
+     */
+    public function refreshFromProvider(Deposit $deposit): bool
+    {
+        if (! in_array($deposit->status, [DepositStatus::Initiated, DepositStatus::Pending], true)) {
+            return false;
+        }
+
+        if ($deposit->provider !== SaspayClient::PROVIDER || $deposit->provider_reference === null) {
+            return false;
+        }
+
+        $checkout = $this->client->fetchCheckoutStatus($deposit->provider_reference);
+        $transactionId = $checkout['transaction_id'];
+
+        if ($transactionId === null || $transactionId === '') {
+            return false;
+        }
+
+        $status = $this->client->fetchPaymentStatus($transactionId);
+
+        $this->payments->applyVerifiedEvent(
+            publicReference: $deposit->public_reference,
+            status: $status['status'],
+            transactionId: $status['payment_id'],
+            providerReference: $deposit->provider_reference,
+            amountXof: $status['amount_xof'],
+            currency: $status['currency'],
+            eventId: null,
+            isWebhook: false,
+        );
+
+        return true;
     }
 
     /** @return array{0: int, 1: int} */

@@ -155,7 +155,7 @@ class WithdrawalRequestTest extends TestCase
                 'destination_phone' => '+237691234567',
             ])
             ->assertStatus(422)
-            ->assertJsonPath('error', 'invalid_withdrawal_request');
+            ->assertJsonPath('error', 'withdrawal_below_minimum');
     }
 
     public function test_destination_reveal_is_reserved_to_authorised_staff_and_audited(): void
