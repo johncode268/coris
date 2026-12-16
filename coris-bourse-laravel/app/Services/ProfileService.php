@@ -198,7 +198,7 @@ class ProfileService
             throw new ProfileServiceException(
                 'profile_phone_otp_unavailable',
                 503,
-                'Le changement de numéro n’est pas encore activé. Un cannal SMS doit être configuré.',
+                'Le changement de numéro n’est pas encore activé. Un canal SMS doit être configuré.',
             );
         }
     }
