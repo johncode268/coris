@@ -39,6 +39,8 @@ class RegistrationController
             'locale' => ['required', 'string', 'in:fr,en'],
             'password' => ['required', 'string', 'confirmed', new StrongPassword],
             'terms_accepted' => ['accepted'],
+        ], [
+            'terms_accepted.accepted' => 'Vous devez accepter les conditions et la politique de confidentialité pour créer un compte.',
         ]);
 
         $email = strtolower(trim($data['email']));

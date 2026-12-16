@@ -116,14 +116,40 @@ class InertiaAuthTest extends TestCase
             'identifier' => $user->email,
             'password' => 'MotDePasse!2345',
         ])->assertRedirect('/investor/dashboard');
+        $this->assertAuthenticatedAs($user);
     }
 
-    public function test_google_registration_button_is_enabled_when_socialite_is_configured(): void
+    public function test_registration_uses_a_clear_message_when_terms_are_not_accepted(): void
+    {
+        $this->from('/register')
+            ->post('/register', [
+                'full_name' => 'Awa Traoré',
+                'email' => 'awa.traore@example.test',
+                'phone' => '+2250700000000',
+                'country_code' => 'CI',
+                'locale' => 'fr',
+                'password' => 'MotDePasse!2345',
+                'password_confirmation' => 'MotDePasse!2345',
+                'terms_accepted' => false,
+            ])
+            ->assertRedirect('/register')
+            ->assertSessionHasErrors([
+                'terms_accepted' => 'Vous devez accepter les conditions et la politique de confidentialité pour créer un compte.',
+            ]);
+    }
+
+    public function test_google_buttons_are_enabled_on_both_auth_forms_when_socialite_is_configured(): void
     {
         config([
             'services.google.client_id' => 'google-client',
             'services.google.client_secret' => 'google-secret',
         ]);
+
+        $this->get('/login')->assertInertia(
+            fn (Assert $page) => $page
+                ->component('Auth/Login')
+                ->where('googleEnabled', true),
+        );
 
         $this->get('/register')->assertInertia(
             fn (Assert $page) => $page

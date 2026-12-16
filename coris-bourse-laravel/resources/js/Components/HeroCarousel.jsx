@@ -238,13 +238,13 @@ function IpoSlide({ slide }) {
                     href="#operations"
                     className="inline-flex items-center gap-2 rounded-lg bg-coris-red px-4 py-2.5 text-[14px] font-bold text-white transition hover:-translate-y-px hover:bg-[#b3121f] hover:shadow-coris-red"
                 >
-                    Souscrire en ligne →
+                    Acheter
                 </a>
                 <a
                     href="#operations"
                     className="inline-flex items-center gap-2 rounded-lg border-[1.5px] border-white/35 px-4 py-2.5 text-[14px] font-bold text-white transition hover:bg-white/10"
                 >
-                    Découvrir l’opération
+                    Vendre
                 </a>
             </div>
 
