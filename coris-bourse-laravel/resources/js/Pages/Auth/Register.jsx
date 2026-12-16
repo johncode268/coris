@@ -19,13 +19,13 @@ const CHANNELS = [
     ['whatsapp', 'WhatsApp'],
 ];
 
-export default function Register({ countries = COUNTRIES, status }) {
+export default function Register({ countries = COUNTRIES, channels = CHANNELS, status }) {
     const { data, setData, post, processing, errors, reset } = useForm({
         full_name: '',
         email: '',
         phone: '',
         country_code: 'CI',
-        channel: 'email',
+        channel: channels[0]?.[0] ?? 'email',
         locale: 'fr',
         password: '',
         password_confirmation: '',
@@ -137,11 +137,17 @@ export default function Register({ countries = COUNTRIES, status }) {
                         value={data.channel}
                         onChange={(e) => setData('channel', e.target.value)}
                     >
-                        {CHANNELS.map(([value, label]) => (
-                            <option key={value} value={value}>
-                                {label}
-                            </option>
-                        ))}
+                        {channels.map((channel) => {
+                            const [value, label] = Array.isArray(channel)
+                                ? channel
+                                : [channel.value, channel.label];
+
+                            return (
+                                <option key={value} value={value}>
+                                    {label}
+                                </option>
+                            );
+                        })}
                     </select>
                     {errors.channel && <span className="mt-1.5 block text-[12.5px] font-semibold text-coris-red">{errors.channel}</span>}
                     <span className="mt-1.5 block text-[12.5px] leading-snug text-coris-muted">

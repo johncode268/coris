@@ -9,7 +9,9 @@ import DepositForm from '../../Components/DepositForm';
 import AdminFinancialForm from '../../Components/AdminFinancialForm';
 import WithdrawalBookingForm from '../../Components/WithdrawalBookingForm';
 import ActivationPaymentPanel from '../../Components/ActivationPaymentPanel';
+import { PasswordForm, PhoneForm, ProfileForm } from '../../Components/ProfileForms';
 import {
+    AdminContactActions,
     AdminKycActions,
     AdminOrderActions,
     AdminWithdrawalActions,
@@ -41,6 +43,7 @@ const VIEWS = {
     'admin.orders': 'admin.orders',
     'admin.deposits': 'admin.deposits',
     'admin.withdrawals': 'admin.withdrawals',
+    'admin.requests': 'admin.requests',
     'admin.ledger': 'admin.ledger',
     'admin.audit': 'admin.audit',
     'admin.settings': 'admin.settings',
@@ -76,6 +79,7 @@ const DESCRIPTIONS = {
     'admin.orders': 'Ordres reçus et leur état.',
     'admin.deposits': 'Dépôts et rapprochement avec les prestataires de paiement.',
     'admin.withdrawals': 'Demandes de retrait à instruire.',
+    'admin.requests': 'Demandes de contact et réclamations reçues depuis le site.',
     'admin.ledger': 'Grand livre comptable de la plateforme.',
     'admin.audit': 'Journal d’audit chaîné des actions sensibles.',
     'admin.settings': 'Paramètres opérationnels (lecture seule).',
@@ -141,7 +145,18 @@ export default function PortalIndex({ pageKey, title, section, sectionKey }) {
             ? (row) => <AdminKycActions row={row} onDone={reload} />
             : pageKey === 'admin.withdrawals'
               ? (row) => <AdminWithdrawalActions row={row} onDone={reload} />
-              : pageKey === 'admin.orders'
+              : pageKey === 'admin.requests'
+                ? (row) => <AdminContactActions row={row} onDone={reload} />
+                : pageKey === 'investor.market'
+                  ? (row) => (
+                        <Link
+                            className="rounded-md border border-coris-line bg-white px-2.5 py-1.5 text-[12.5px] font-bold text-coris-ink transition hover:border-coris-blue hover:text-coris-blue"
+                            href={`/marche/${encodeURIComponent(row.symbol)}`}
+                        >
+                            Fiche
+                        </Link>
+                    )
+                : pageKey === 'admin.orders'
                 ? (row) => <AdminOrderActions row={row} onDone={reload} />
                 : pageKey === 'super_admin.staff'
                 ? (row) => <StaffRowActions row={row} onDone={reload} />
@@ -251,7 +266,7 @@ export default function PortalIndex({ pageKey, title, section, sectionKey }) {
                     </div>
 
                     {isInvestorSettings ? (
-                        <SettingsPanel row={rows[0]} />
+                        <SettingsPanel row={rows[0]} onDone={reload} />
                     ) : rows.length > 0 ? (
                         <DataTable
                             rows={rows}
@@ -281,7 +296,7 @@ export default function PortalIndex({ pageKey, title, section, sectionKey }) {
     );
 }
 
-function SettingsPanel({ row }) {
+function SettingsPanel({ row, onDone }) {
     if (!row) {
         return (
             <div className="flex flex-col items-center gap-3 rounded-2xl border border-coris-line bg-white px-6 py-14 text-center shadow-coris-sm">
@@ -297,33 +312,42 @@ function SettingsPanel({ row }) {
     }
 
     return (
-        <div className="overflow-hidden rounded-2xl border border-coris-line bg-white shadow-coris-sm">
-            <div className="border-b border-coris-line bg-coris-bg px-6 py-5">
-                <h2 className="font-head text-[18px] font-bold text-coris-ink">
-                    Informations du compte
-                </h2>
-                <p className="mt-1 text-[14px] text-coris-muted">
-                    Ces informations sont utilisées pour la vérification d’identité et les
-                    communications réglementaires.
-                </p>
-            </div>
-            <div className="p-6">
-                <div className="grid gap-4 sm:grid-cols-2">
-                    {Object.entries(row).map(([key, value]) => (
-                        <div
-                            className="rounded-xl border border-coris-line px-4 py-3"
-                            key={key}
-                        >
-                            <span className="block text-[12.5px] text-coris-muted">
-                                {humanLabel(key)}
-                            </span>
-                            <b className="font-head text-[15px] text-coris-ink">
-                                {formatValue(key, value)}
-                            </b>
-                        </div>
-                    ))}
+        <div className="space-y-5">
+            <div className="overflow-hidden rounded-2xl border border-coris-line bg-white shadow-coris-sm">
+                <div className="border-b border-coris-line bg-coris-bg px-6 py-5">
+                    <h2 className="font-head text-[18px] font-bold text-coris-ink">
+                        Informations du compte
+                    </h2>
+                    <p className="mt-1 text-[14px] text-coris-muted">
+                        Ces informations sont utilisées pour la vérification d’identité et les
+                        communications réglementaires.
+                    </p>
+                </div>
+                <div className="p-6">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        {Object.entries(row).map(([key, value]) => (
+                            <div
+                                className="rounded-xl border border-coris-line px-4 py-3"
+                                key={key}
+                            >
+                                <span className="block text-[12.5px] text-coris-muted">
+                                    {humanLabel(key)}
+                                </span>
+                                <b className="font-head text-[15px] text-coris-ink">
+                                    {formatValue(key, value)}
+                                </b>
+                            </div>
+                        ))}
+                    </div>
                 </div>
             </div>
+
+            <div className="grid gap-5 lg:grid-cols-2">
+                <ProfileForm row={row} onDone={onDone} />
+                <PhoneForm row={row} />
+            </div>
+
+            <PasswordForm />
         </div>
     );
 }

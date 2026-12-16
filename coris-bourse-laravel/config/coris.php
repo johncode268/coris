@@ -158,6 +158,32 @@ return [
         'whatsapp' => env('CORIS_NOTIFY_WHATSAPP_PROVIDER', 'unset'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Fournisseur HTTP générique SMS / WhatsApp
+    |--------------------------------------------------------------------------
+    | Gabarit `{to}` / `{message}` ; si le gabarit est un objet JSON, il est
+    | envoyé en JSON, sinon en corps brut. Aucun envoi sans URL HTTPS.
+    */
+    'messaging' => [
+        'timeout_seconds' => (int) env('SMS_HTTP_TIMEOUT_SECONDS', 15),
+        'success_codes' => [200, 201, 202, 204],
+        'sms' => [
+            'url' => env('SMS_HTTP_URL'),
+            'method' => env('SMS_HTTP_METHOD', 'POST'),
+            'token' => env('SMS_HTTP_TOKEN'),
+            'headers' => [],
+            'body' => env('SMS_HTTP_BODY', '{"to":"{to}","message":"{message}"}'),
+        ],
+        'whatsapp' => [
+            'url' => env('WHATSAPP_HTTP_URL'),
+            'method' => env('WHATSAPP_HTTP_METHOD', 'POST'),
+            'token' => env('WHATSAPP_HTTP_TOKEN'),
+            'headers' => [],
+            'body' => env('WHATSAPP_HTTP_BODY', '{"to":"{to}","message":"{message}"}'),
+        ],
+    ],
+
     'alerts' => [
         'email' => env('CORIS_ALERT_EMAIL'),
         'notification_backlog_minutes' => (int) env('CORIS_ALERT_BACKLOG_MINUTES', 30),

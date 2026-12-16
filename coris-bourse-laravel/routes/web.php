@@ -4,14 +4,18 @@ use App\Http\Controllers\Api\ActivationPaymentController;
 use App\Http\Controllers\Api\ActivationRefundController;
 use App\Http\Controllers\Api\AdminFinancialController;
 use App\Http\Controllers\Api\AdminOrderController;
+use App\Http\Controllers\Api\ContactAdminController;
+use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\DataController;
 use App\Http\Controllers\Api\DepositController;
 use App\Http\Controllers\Api\KycController;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\RegistrationController;
 use App\Http\Controllers\Api\SessionController;
 use App\Http\Controllers\Api\SuperAdminController;
 use App\Http\Controllers\Api\WithdrawalController;
+use App\Http\Controllers\InstrumentPageController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PublicContentController;
 use App\Http\Controllers\WelcomeController;
@@ -38,6 +42,11 @@ foreach (array_keys(PublicContentController::PAGES) as $publicPage) {
         ->defaults('page', $publicPage)
         ->name('page.'.$publicPage);
 }
+
+// Fiche publique d'une valeur BRVM (404 si inconnue ou retirée).
+Route::get('/marche/{symbol}', [InstrumentPageController::class, 'show'])
+    ->where('symbol', '[A-Za-z0-9.-]+')
+    ->name('instrument.show');
 
 require __DIR__.'/auth.php';
 
@@ -105,6 +114,32 @@ Route::prefix('api/v1')->group(function (): void {
         Route::get($path, DataController::class);
     }
 
+    // Dépôt public d'une demande de contact (limité par IP, persisté).
+    foreach (['/public/contact', '/public/contact.php'] as $path) {
+        Route::post($path, [ContactController::class, 'store']);
+    }
+
+    // Profil investisseur : nom, langue, numéro (OTP) et mot de passe.
+    foreach (['/investor/profile', '/investor/profile.php'] as $path) {
+        Route::post($path, [ProfileController::class, 'update'])
+            ->middleware(['role:investor', 'permission:user.settings.read']);
+    }
+
+    foreach (['/investor/profile-phone', '/investor/profile-phone.php'] as $path) {
+        Route::post($path, [ProfileController::class, 'requestPhoneChange'])
+            ->middleware(['role:investor', 'permission:user.settings.read']);
+    }
+
+    foreach (['/investor/profile-phone-confirm', '/investor/profile-phone-confirm.php'] as $path) {
+        Route::post($path, [ProfileController::class, 'confirmPhoneChange'])
+            ->middleware(['role:investor', 'permission:user.settings.read']);
+    }
+
+    foreach (['/investor/change-password', '/investor/change-password.php'] as $path) {
+        Route::post($path, [ProfileController::class, 'changePassword'])
+            ->middleware(['role:investor', 'permission:user.settings.read']);
+    }
+
     // Espace investisseur.
     foreach (['/investor/kyc-submit', '/investor/kyc-submit.php'] as $path) {
         Route::post($path, [KycController::class, 'submit'])
@@ -157,6 +192,11 @@ Route::prefix('api/v1')->group(function (): void {
             ->middleware(['role:admin,super_admin', 'permission:admin.orders.read', 'mfa']);
     }
 
+    foreach (['/admin/order-retransmission', '/admin/order-retransmission.php'] as $path) {
+        Route::post($path, [AdminOrderController::class, 'retransmit'])
+            ->middleware(['role:admin,super_admin', 'permission:admin.orders.read', 'mfa']);
+    }
+
     foreach (['/admin/withdrawal-request', '/admin/withdrawal-request.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'book'])
             ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.manage', 'mfa']);
@@ -206,6 +246,12 @@ Route::prefix('api/v1')->group(function (): void {
     foreach (['/admin/withdrawal-reconciliation', '/admin/withdrawal-reconciliation.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'reconcile'])
             ->middleware(['role:admin,super_admin', 'permission:admin.withdrawals.execute', 'mfa']);
+    }
+
+    // Traitement des demandes de contact (staff).
+    foreach (['/admin/contact-status', '/admin/contact-status.php'] as $path) {
+        Route::post($path, [ContactAdminController::class, 'status'])
+            ->middleware(['role:back_office,admin,super_admin', 'permission:admin.requests.read', 'mfa']);
     }
 
     foreach (['/super-admin/settings', '/super-admin/settings.php'] as $path) {

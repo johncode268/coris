@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\Order;
 use App\Services\OrderExecutionService;
+use App\Services\OrderTransmissionService;
 use App\Services\RateLimitService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +21,7 @@ class AdminOrderController
 
     public function __construct(
         private readonly OrderExecutionService $executions,
+        private readonly OrderTransmissionService $transmission,
         private readonly RateLimitService $rateLimit,
     ) {}
 
@@ -71,6 +74,53 @@ class AdminOrderController
                 'executed_at' => $result['fill']->executed_at?->toIso8601String(),
             ],
         ], $result['duplicate'] ? 200 : 201);
+    }
+
+    public function retransmit(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'order_reference' => ['required', 'uuid'],
+        ]);
+
+        if (! $this->transmission->isEnabled()) {
+            return response()->json([
+                'error' => 'broker_disabled',
+                'message' => 'La transmission au courtier n’est pas configurée.',
+            ], 503);
+        }
+
+        $order = Order::query()->where('public_reference', (string) $data['order_reference'])->first();
+
+        if (! $order) {
+            return response()->json(['error' => 'order_not_found', 'message' => 'Cet ordre est introuvable.'], 404);
+        }
+
+        if ($order->status?->value !== 'pending') {
+            return response()->json([
+                'error' => 'order_not_transmittable',
+                'message' => 'Seul un ordre en attente peut être retransmis.',
+            ], 409);
+        }
+
+        if (! $this->rateLimit->allow('admin_order_retransmission', (string) $request->user()->id, 60, 3600)) {
+            return response()->json([
+                'error' => 'order_retransmission_rate_limited',
+                'message' => 'Trop de transmissions. Réessaie plus tard.',
+            ], 429);
+        }
+
+        $sent = $this->transmission->transmit($request->user(), $order);
+        $order->refresh();
+
+        return response()->json([
+            'ok' => $sent,
+            'order' => [
+                'public_reference' => $order->public_reference,
+                'status' => $order->status?->value,
+                'broker_reference' => $order->broker_reference,
+                'transmission_error' => $order->transmission_error,
+            ],
+        ], $sent ? 200 : 502);
     }
 
     public function cancel(Request $request): JsonResponse

@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\NotificationJob;
+use App\Services\Messaging\MessageSenderFactory;
 use App\Support\Crypto;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Mail;
@@ -23,7 +24,7 @@ class SendNotifications extends Command
 
     private const MAX_ATTEMPTS = 5;
 
-    public function handle(): int
+    public function handle(MessageSenderFactory $senders): int
     {
         $limit = max(1, min(500, (int) $this->option('limit')));
 
@@ -48,22 +49,34 @@ class SendNotifications extends Command
             $job->attempts = (int) $job->attempts + 1;
 
             try {
-                if ($job->channel !== 'email') {
-                    throw new \RuntimeException('channel_not_configured');
-                }
-
                 $destination = Crypto::decrypt((string) $job->destination_ciphertext);
 
-                if (filter_var($destination, FILTER_VALIDATE_EMAIL) === false) {
-                    throw new \RuntimeException('invalid_destination');
-                }
+                if ($job->channel === 'email') {
+                    if (filter_var($destination, FILTER_VALIDATE_EMAIL) === false) {
+                        throw new \RuntimeException('invalid_destination');
+                    }
 
-                Mail::raw(
-                    $this->body($job),
-                    fn ($message) => $message
-                        ->to($destination)
-                        ->subject($this->subject($job)),
-                );
+                    Mail::raw(
+                        $this->body($job),
+                        fn ($message) => $message
+                            ->to($destination)
+                            ->subject($this->subject($job)),
+                    );
+                } elseif (in_array($job->channel, ['sms', 'whatsapp'], true)) {
+                    if (preg_match('/^\+[1-9][0-9]{6,14}$/', $destination) !== 1) {
+                        throw new \RuntimeException('invalid_destination');
+                    }
+
+                    $sender = $senders->make((string) $job->channel);
+
+                    if ($sender === null) {
+                        throw new \RuntimeException('channel_not_configured');
+                    }
+
+                    $sender->send($destination, $this->body($job), $this->subject($job));
+                } else {
+                    throw new \RuntimeException('channel_not_configured');
+                }
 
                 $job->forceFill([
                     'status' => 'sent',

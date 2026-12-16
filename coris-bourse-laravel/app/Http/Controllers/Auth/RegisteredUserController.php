@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Api\RegistrationController;
 use App\Http\Controllers\Controller;
+use App\Services\Otp\OtpDispatcher;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -12,7 +13,10 @@ use Inertia\Response;
 
 class RegisteredUserController extends Controller
 {
-    public function __construct(private readonly RegistrationController $registration) {}
+    public function __construct(
+        private readonly RegistrationController $registration,
+        private readonly OtpDispatcher $otp,
+    ) {}
 
     public function create(): Response
     {
@@ -27,8 +31,24 @@ class RegisteredUserController extends Controller
                 ['code' => 'SN', 'name' => 'Sénégal'],
                 ['code' => 'TG', 'name' => 'Togo'],
             ],
+            'channels' => $this->availableChannels(),
             'status' => session('status'),
         ]);
+    }
+
+    /** @return list<array{value: string, label: string}> */
+    private function availableChannels(): array
+    {
+        $labels = ['email' => 'E-mail', 'sms' => 'SMS', 'whatsapp' => 'WhatsApp'];
+        $channels = [];
+
+        foreach ($labels as $value => $label) {
+            if ($this->otp->sender($value) !== null) {
+                $channels[] = ['value' => $value, 'label' => $label];
+            }
+        }
+
+        return $channels;
     }
 
     public function store(Request $request): RedirectResponse

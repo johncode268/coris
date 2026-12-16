@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Contracts\OrderTransmitter;
+use App\Services\Broker\HttpOrderTransmitter;
+use App\Services\Broker\NullOrderTransmitter;
 use App\Services\Saspay\SaspayClient;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -17,6 +20,10 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(SaspayClient::class, fn () => new SaspayClient);
+
+        $this->app->bind(OrderTransmitter::class, fn () => config('coris.broker.enabled', false)
+            ? new HttpOrderTransmitter
+            : new NullOrderTransmitter);
     }
 
     public function boot(): void

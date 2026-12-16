@@ -215,9 +215,12 @@ export default function Marche({ market = {} }) {
                                         className="border-t border-coris-line transition hover:bg-coris-bg"
                                     >
                                         <td className="px-5 py-3.5">
-                                            <div className="font-head text-[15px] font-bold text-coris-ink">
+                                            <a
+                                                href={`/marche/${encodeURIComponent(quote.symbol)}`}
+                                                className="font-head text-[15px] font-bold text-coris-blue transition hover:text-coris-blue-d"
+                                            >
                                                 {quote.symbol}
-                                            </div>
+                                            </a>
                                             <div className="max-w-[280px] truncate text-[13px] text-coris-muted">
                                                 {quote.name}
                                             </div>

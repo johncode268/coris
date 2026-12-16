@@ -42,6 +42,7 @@ class DataViewService
             'admin.orders' => $this->adminOrders($offset),
             'admin.deposits' => $this->adminDeposits($offset),
             'admin.withdrawals' => $this->adminWithdrawals($actor, $offset),
+            'admin.requests' => $this->contactRequests($offset),
             'admin.ledger' => $this->adminLedger($offset),
             'admin.audit' => $this->auditLogs($offset, true),
             'admin.settings' => $this->settingsList($offset),
@@ -291,8 +292,8 @@ class DataViewService
     private function investorSettings(int $userId): array
     {
         $row = DB::table('users')->where('id', $userId)->first([
-            'full_name', 'email', 'username', 'country_code', 'preferred_language',
-            'role', 'status', 'created_at', 'last_login_at',
+            'full_name', 'email', 'username', 'phone_e164', 'country_code',
+            'preferred_language', 'role', 'status', 'created_at', 'last_login_at',
         ]);
 
         return [$row ? [(array) $row] : [], null, $row ? 1 : 0];
@@ -473,6 +474,22 @@ class DataViewService
         $all = $all->sortByDesc('created_at')->values();
 
         return [$all->slice($offset, self::PAGE_SIZE)->values()->all(), null, $all->count()];
+    }
+
+    /** @return array{0: array, 1: ?array, 2: int} */
+    private function contactRequests(int $offset): array
+    {
+        $query = DB::table('contact_requests as c')
+            ->leftJoin('users as u', 'u.id', '=', 'c.handled_by')
+            ->orderByDesc('c.id');
+
+        $rows = $query->clone()->offset($offset)->limit(self::PAGE_SIZE)->get([
+            'c.public_reference', 'c.full_name', 'c.email', 'c.phone_e164', 'c.category',
+            'c.subject', 'c.status', 'u.username as handled_by', 'c.handled_at',
+            'c.created_at',
+        ])->map(fn ($row) => (array) $row)->all();
+
+        return [$rows, null, $query->count()];
     }
 
     /** @return array{0: array, 1: ?array, 2: int} */

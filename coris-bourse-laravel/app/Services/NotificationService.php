@@ -17,12 +17,18 @@ use App\Support\Crypto;
 class NotificationService
 {
     /** @param array<string, mixed> $payload */
-    public function queue(User $user, string $templateKey, array $payload = [], ?string $destination = null): NotificationJob
+    public function queue(User $user, string $templateKey, array $payload = [], ?string $destination = null, string $channel = 'email'): NotificationJob
     {
+        if (! in_array($channel, ['email', 'sms', 'whatsapp'], true)) {
+            throw new \InvalidArgumentException('Canal de notification inconnu.');
+        }
+
         $target = $destination;
 
         if ($target === null || $target === '') {
-            $target = (string) ($user->email ?? '');
+            $target = $channel === 'email'
+                ? (string) ($user->email ?? '')
+                : (string) ($user->phone_e164 ?? '');
         }
 
         if ($target === '') {
@@ -31,7 +37,7 @@ class NotificationService
 
         return NotificationJob::query()->create([
             'user_id' => $user->id,
-            'channel' => 'email',
+            'channel' => $channel,
             'template_key' => mb_substr($templateKey, 0, 100),
             'locale' => $user->preferred_language === 'en' ? 'en' : 'fr',
             'destination_ciphertext' => Crypto::encrypt($target),

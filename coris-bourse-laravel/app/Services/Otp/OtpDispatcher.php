@@ -16,6 +16,7 @@ class OtpDispatcher
             $channel === 'email' && in_array($configured, ['log', 'array'], true) => new LogOtpSender,
             $channel === 'email' && in_array($configured, ['smtp', 'mail', 'resend', 'ses', 'postmark'], true) => new MailOtpSender,
             in_array($channel, ['sms', 'whatsapp'], true) && $configured === 'twilio' => new TwilioOtpSender($channel),
+            in_array($channel, ['sms', 'whatsapp'], true) && $configured === 'http' => new HttpOtpSender($channel),
             default => null,
         };
 

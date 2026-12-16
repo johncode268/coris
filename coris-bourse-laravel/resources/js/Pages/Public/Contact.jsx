@@ -2,6 +2,7 @@ import { useState } from 'react';
 import PublicLayout from '../../Layouts/PublicLayout';
 import { Mail, MapPin, Phone, WhatsApp } from '../../Components/Icons';
 import { OFFICES } from '../../lib/content';
+import { api } from '../../bootstrap';
 import { kicker, label as labelCls, select as selectCls, sub, title as titleCls, wrap } from '../../lib/ui';
 
 const TOPICS = [
@@ -32,35 +33,59 @@ const TAB_OFFICE = {
     Bamako: 'Bamako',
 };
 
+const CATEGORY_BY_TOPIC = {
+    'Ouverture de compte': 'information',
+    'Souscription obligataire': 'information',
+    'Question diaspora': 'information',
+    'Données personnelles': 'autre',
+    Autre: 'autre',
+    'Plainte / Réclamation': 'reclamation',
+};
+
 /*
  * « Contact » : coordonnées, bureaux et formulaire de coris-bourse.com/contact.
- * Le formulaire ouvre le messager de l'utilisateur avec la demande pré-remplie
- * (aucune donnée n'est envoyée sans action explicite).
+ * La demande est enregistrée côté serveur (aucune donnée n'est envoyée par un
+ * lien mailto) puis traitée par le personnel habilité.
  */
 export default function Contact({ market = {} }) {
     const [office, setOffice] = useState('Ouaga');
-    const [sent, setSent] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [sent, setSent] = useState(null);
+    const [error, setError] = useState(null);
 
     const current = OFFICES.find((item) => item.city === TAB_OFFICE[office]) ?? OFFICES[1];
 
-    const submit = (event) => {
+    const submit = async (event) => {
         event.preventDefault();
-        const data = new FormData(event.currentTarget);
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        const topic = String(data.get('topic') ?? 'Autre');
 
-        const body = [
-            `Motif : ${data.get('topic') ?? ''}`,
-            `Nom : ${data.get('name') ?? ''}`,
-            `Pays : ${data.get('country') ?? ''}`,
-            `Email : ${data.get('email') ?? ''}`,
-            `Téléphone : ${data.get('phone') ?? ''}`,
-            '',
-            data.get('message') ?? '',
-        ].join('\n');
+        setBusy(true);
+        setError(null);
+        setSent(null);
 
-        setSent(true);
-        window.location.href = `mailto:corisbourse@coris-bourse.com?subject=${encodeURIComponent(
-            `[coris-bourse] ${data.get('topic') ?? 'Demande'} — ${data.get('name') ?? ''}`,
-        )}&body=${encodeURIComponent(body)}`;
+        try {
+            const payload = await api('/api/v1/public/contact', {
+                method: 'POST',
+                body: {
+                    full_name: String(data.get('name') ?? ''),
+                    email: String(data.get('email') ?? ''),
+                    phone_e164: data.get('phone') ? String(data.get('phone')) : null,
+                    category: CATEGORY_BY_TOPIC[topic] ?? 'autre',
+                    subject: topic,
+                    message: `Pays : ${data.get('country') ?? ''}\n\n${data.get('message') ?? ''}`,
+                    locale: 'fr',
+                },
+            });
+
+            setSent(payload?.reference ?? 'ok');
+            form.reset();
+        } catch (requestError) {
+            setError(requestError.payload?.message ?? requestError.message);
+        } finally {
+            setBusy(false);
+        }
     };
 
     return (
@@ -345,15 +370,23 @@ export default function Contact({ market = {} }) {
 
                             <button
                                 type="submit"
-                                className="mt-5 w-full cursor-pointer rounded-lg bg-coris-red px-6 py-3 text-[15.5px] font-bold text-white transition hover:-translate-y-px hover:bg-[#b3121f] hover:shadow-coris-red"
+                                disabled={busy}
+                                className="mt-5 w-full cursor-pointer rounded-lg bg-coris-red px-6 py-3 text-[15.5px] font-bold text-white transition hover:-translate-y-px hover:bg-[#b3121f] hover:shadow-coris-red disabled:cursor-not-allowed disabled:opacity-60"
                             >
-                                Envoyer le message
+                                {busy ? 'Envoi…' : 'Envoyer le message'}
                             </button>
 
+                            {error && (
+                                <p className="mt-4 rounded-lg bg-[#fdeaec] px-4 py-3 text-[14px] font-semibold text-[#8f1220]">
+                                    {error}
+                                </p>
+                            )}
+
                             {sent && (
-                                <p className="mt-4 rounded-lg bg-coris-bg px-4 py-3 text-[14px] font-semibold text-coris-ink">
-                                    Votre messagerie s’ouvre avec la demande pré-remplie : il vous
-                                    reste à l’envoyer.
+                                <p className="mt-4 rounded-lg bg-[#e8f6ef] px-4 py-3 text-[14px] font-semibold text-[#14603c]">
+                                    Votre demande a été enregistrée. Référence :{' '}
+                                    <b>{sent === 'ok' ? 'transmise' : sent}</b>. Nos équipes vous
+                                    répondront sur l’adresse indiquée.
                                 </p>
                             )}
                         </form>

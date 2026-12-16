@@ -63,6 +63,12 @@ const LABELS = {
     phone_e164: 'Téléphone',
     legal_full_name: 'Nom légal',
     kyc_status: 'Statut KYC',
+    category: 'Catégorie',
+    subject: 'Objet',
+    message: 'Message',
+    resolution: 'Résolution',
+    handled_by: 'Traité par',
+    handled_at: 'Traité le',
 };
 
 const MONEY = /(_xof|_xaf)$/;

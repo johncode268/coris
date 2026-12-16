@@ -205,6 +205,49 @@ export function AdminWithdrawalActions({ row, onDone }) {
     );
 }
 
+export function AdminContactActions({ row, onDone }) {
+    const { busy, error, run } = useAction(onDone);
+    const open = row.status !== 'resolved';
+
+    if (!open) {
+        return <span className="text-[12px] text-coris-muted">—</span>;
+    }
+
+    const update = (status) => {
+        const resolution =
+            status === 'resolved'
+                ? window.prompt('Résolution apportée (facultatif)') ?? ''
+                : '';
+
+        run(() =>
+            api('/api/v1/admin/contact-status', {
+                method: 'POST',
+                body: {
+                    reference: row.public_reference,
+                    status,
+                    resolution: resolution || null,
+                },
+            }),
+        );
+    };
+
+    return (
+        <div className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
+                {row.status === 'new' && (
+                    <button type="button" className={BTN} disabled={busy} onClick={() => update('acknowledged')}>
+                        Prendre en charge
+                    </button>
+                )}
+                <button type="button" className={BTN} disabled={busy} onClick={() => update('resolved')}>
+                    Résoudre
+                </button>
+            </div>
+            {error && <span className="text-[12px] text-coris-red">{error}</span>}
+        </div>
+    );
+}
+
 export function StaffRowActions({ row, onDone }) {
     const { busy, error, run } = useAction(onDone);
     const suspended = row.status === 'suspended';

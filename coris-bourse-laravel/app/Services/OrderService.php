@@ -24,6 +24,8 @@ class OrderService
     public function __construct(
         private readonly AuditService $audit,
         private readonly NotificationService $notifications,
+        private readonly MarketSessionService $session,
+        private readonly OrderTransmissionService $transmission,
     ) {}
 
     /**
@@ -53,9 +55,11 @@ class OrderService
             throw new OrderServiceException('invalid_limit_price', 422, 'Un ordre à cours limité exige un prix limite positif.');
         }
 
+        $this->session->assertOpen();
+
         $idempotencyKey = hash('sha256', $user->id."\0".strtolower($data['idempotency_key']));
 
-        return DB::transaction(function () use ($user, $symbol, $side, $type, $quantity, $limit, $idempotencyKey) {
+        $order = DB::transaction(function () use ($user, $symbol, $side, $type, $quantity, $limit, $idempotencyKey) {
             $lockedUser = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
             if ($lockedUser->status?->value !== 'active') {
@@ -117,6 +121,15 @@ class OrderService
             $gross = $price * $quantity;
             $fee = (int) ceil($gross * $this->feeBps() / 10_000);
 
+            $this->assertOrderBounds($gross);
+
+            if (Order::query()
+                ->where('user_id', $lockedUser->id)
+                ->whereIn('status', self::OPEN_STATUSES)
+                ->count() >= $this->maxOpenOrders()) {
+                throw new OrderServiceException('too_many_open_orders', 409, 'Le nombre maximal d’ordres ouverts est atteint.');
+            }
+
             if ($side === 'buy') {
                 $available = $this->walletBalance($lockedUser->id) - $this->openBuyCommitment($lockedUser->id);
 
@@ -173,6 +186,30 @@ class OrderService
 
             return $order;
         });
+
+        $this->transmission->transmit($user, $order);
+
+        return $order->refresh();
+    }
+
+    private function assertOrderBounds(int $gross): void
+    {
+        $minimum = max(0, (int) config('coris.trading.minimum_order_xof', 0));
+
+        if ($minimum > 0 && $gross < $minimum) {
+            throw new OrderServiceException('order_below_minimum', 422, 'Le montant de l’ordre est inférieur au minimum autorisé.');
+        }
+
+        $maximum = max(0, (int) config('coris.trading.maximum_order_xof', 0));
+
+        if ($maximum > 0 && $gross > $maximum) {
+            throw new OrderServiceException('order_above_maximum', 422, 'Le montant de l’ordre dépasse le maximum autorisé.');
+        }
+    }
+
+    private function maxOpenOrders(): int
+    {
+        return max(1, (int) config('coris.trading.max_open_orders_per_user', 25));
     }
 
     private function walletBalance(int $userId): int
