@@ -105,6 +105,10 @@ class GoogleController extends Controller
 
         $this->auth->loginUser($request, $user);
 
+        if ($user->isInvestor() && ! $user->hasCompletedActivation()) {
+            return redirect()->route('investor.activation');
+        }
+
         return redirect($user->role?->home() ?? '/');
     }
 

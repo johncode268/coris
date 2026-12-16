@@ -101,23 +101,23 @@ Route::prefix('api/v1')->group(function (): void {
     // Profil investisseur : nom, langue et mot de passe.
     foreach (['/investor/profile', '/investor/profile.php'] as $path) {
         Route::post($path, [ProfileController::class, 'update'])
-            ->middleware(['role:investor', 'permission:user.settings.read']);
+            ->middleware(['role:investor', 'investor.activated', 'permission:user.settings.read']);
     }
 
     foreach (['/investor/phone', '/investor/phone.php'] as $path) {
         Route::post($path, [ProfileController::class, 'setInitialPhone'])
-            ->middleware(['role:investor', 'permission:user.settings.read']);
+            ->middleware('role:investor');
     }
 
     foreach (['/investor/change-password', '/investor/change-password.php'] as $path) {
         Route::post($path, [ProfileController::class, 'changePassword'])
-            ->middleware(['role:investor', 'permission:user.settings.read']);
+            ->middleware(['role:investor', 'investor.activated', 'permission:user.settings.read']);
     }
 
     // Espace investisseur.
     foreach (['/investor/kyc-submit', '/investor/kyc-submit.php'] as $path) {
         Route::post($path, [KycController::class, 'submit'])
-            ->middleware(['role:investor', 'permission:user.kyc.submit']);
+            ->middleware(['role:investor', 'investor.activated', 'permission:user.kyc.submit']);
     }
 
     foreach (['/investor/activation-payment', '/investor/activation-payment.php'] as $path) {
@@ -130,24 +130,26 @@ Route::prefix('api/v1')->group(function (): void {
 
     // Dépôts généraux : confirmation uniquement par vérification prestataire.
     foreach (['/investor/deposits', '/investor/deposits.php'] as $path) {
-        Route::post($path, [DepositController::class, 'start'])->middleware('role:investor');
+        Route::post($path, [DepositController::class, 'start'])
+            ->middleware(['role:investor', 'investor.activated']);
     }
 
     foreach (['/investor/deposits-status', '/investor/deposits-status.php'] as $path) {
-        Route::get($path, [DepositController::class, 'status'])->middleware('role:investor');
+        Route::get($path, [DepositController::class, 'status'])
+            ->middleware(['role:investor', 'investor.activated']);
     }
 
     // Retraits : la demande est initiée par l'investisseur, la décision et
     // l'exécution restent du ressort de l'administration.
     foreach (['/investor/withdrawals', '/investor/withdrawals.php'] as $path) {
         Route::post($path, [WithdrawalController::class, 'request'])
-            ->middleware(['role:investor', 'permission:user.withdrawals.read']);
+            ->middleware(['role:investor', 'investor.activated', 'permission:user.withdrawals.read']);
     }
 
     // Ordres de bourse : réception côté serveur, aucun prix d'exécution garanti.
     foreach (['/investor/orders', '/investor/orders.php'] as $path) {
         Route::post($path, [OrderController::class, 'place'])
-            ->middleware(['role:investor', 'permission:user.orders.submit']);
+            ->middleware(['role:investor', 'investor.activated', 'permission:user.orders.submit']);
     }
 
     // Back-office, administration et super-administration.
@@ -262,7 +264,11 @@ Route::prefix('api/v1')->group(function (): void {
 Route::middleware(['auth', 'role:investor'])
     ->prefix('investor')
     ->group(function (): void {
+        Route::get('/activation', [PortalController::class, 'activation'])
+            ->name('investor.activation');
+
         Route::get('{page}', [PortalController::class, 'show'])
+            ->middleware('investor.activated')
             ->where('page', '[a-z-]+')
             ->name('portal.investor');
     });

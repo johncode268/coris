@@ -11,7 +11,7 @@ import { Check, ShieldCheck, Wallet } from './Icons';
  * paiement n'est considéré comme confirmé avant revérification serveur : le
  * bouton « Vérifier le statut » appelle l'endpoint qui interroge Saspay.
  */
-export default function ActivationPaymentPanel({ onVerified }) {
+export default function ActivationPaymentPanel() {
     const { auth } = usePage().props;
     const activation = auth?.activation;
     const [busy, setBusy] = useState(false);
@@ -40,8 +40,11 @@ export default function ActivationPaymentPanel({ onVerified }) {
 
             if (payload?.status === 'confirmed') {
                 setMessage('Dépôt d’activation confirmé. Vous pouvez transmettre votre dossier KYC.');
-                onVerified?.();
                 window.location.reload();
+            } else if (['failed', 'cancelled', 'refunded'].includes(payload?.status)) {
+                setReference(null);
+                setCheckoutUrl(null);
+                setMessage('Cette tentative est terminée. Vous pouvez relancer le paiement.');
             } else {
                 setMessage('Paiement toujours en attente de confirmation par le prestataire.');
             }
@@ -55,6 +58,8 @@ export default function ActivationPaymentPanel({ onVerified }) {
     useEffect(() => {
         if (!verified && reference) {
             check(reference);
+        } else if (!verified && activation?.available && !activation.phone_required) {
+            start();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -126,8 +131,8 @@ export default function ActivationPaymentPanel({ onVerified }) {
                     <Wallet size={19} /> Dépôt d’activation
                 </h2>
                 <p className="mt-1 text-[14px] text-coris-muted">
-                    Le dépôt d’activation de {money(activation.required_xof)} est requis avant
-                    l’examen de votre dossier KYC. Le paiement est traité par Saspay sur une page
+                    Le dépôt initial de {money(activation.required_xof)} est requis avant
+                    l’accès à votre tableau de bord. Le paiement est traité par Saspay sur une page
                     sécurisée ; il n’est jamais validé sur simple retour du navigateur.
                 </p>
             </div>
@@ -199,6 +204,17 @@ export default function ActivationPaymentPanel({ onVerified }) {
                             className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-coris-blue px-5 py-3 text-[14.5px] font-bold text-white transition hover:bg-coris-blue-d disabled:cursor-not-allowed disabled:opacity-60"
                         >
                             {busy ? 'Initialisation…' : 'Payer mon dépôt d’activation'}
+                        </button>
+                    )}
+
+                    {reference && !checkoutUrl && activation.available && !activation.phone_required && (
+                        <button
+                            type="button"
+                            onClick={start}
+                            disabled={busy}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-coris-blue px-5 py-3 text-[14.5px] font-bold text-white transition hover:bg-coris-blue-d disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {busy ? 'Initialisation…' : 'Réessayer le paiement'}
                         </button>
                     )}
 

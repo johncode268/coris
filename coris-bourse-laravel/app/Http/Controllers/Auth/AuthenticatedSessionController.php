@@ -39,7 +39,13 @@ class AuthenticatedSessionController extends Controller
             ]);
         }
 
-        return redirect()->intended($result['user']->role?->home() ?? '/');
+        $user = $result['user'];
+
+        if ($user->isInvestor() && ! $user->hasCompletedActivation()) {
+            return redirect()->route('investor.activation');
+        }
+
+        return redirect()->intended($user->role?->home() ?? '/');
     }
 
     public function destroy(Request $request): RedirectResponse

@@ -102,6 +102,11 @@ class User extends Authenticatable
         return $this->role === Role::Investor;
     }
 
+    public function hasCompletedActivation(): bool
+    {
+        return $this->isInvestor() && $this->status === UserStatus::Active;
+    }
+
     public function prefersFrench(): bool
     {
         return $this->preferred_language !== 'en';

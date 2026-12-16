@@ -8,7 +8,6 @@ import OrderTicket from '../../Components/OrderTicket';
 import DepositForm from '../../Components/DepositForm';
 import AdminFinancialForm from '../../Components/AdminFinancialForm';
 import WithdrawalBookingForm from '../../Components/WithdrawalBookingForm';
-import ActivationPaymentPanel from '../../Components/ActivationPaymentPanel';
 import { PasswordForm, ProfileForm } from '../../Components/ProfileForms';
 import {
     AdminContactActions,
@@ -198,12 +197,6 @@ export default function PortalIndex({ pageKey, title, section, sectionKey }) {
 
             {!state.loading && !state.error && (
                 <>
-                    {(isKyc || pageKey === 'investor.dashboard') && (
-                        <div className="mb-5">
-                            <ActivationPaymentPanel onVerified={reload} />
-                        </div>
-                    )}
-
                     {isKyc && (
                         <div className="mb-5">
                             <KycForm status={rows[0]?.status} />

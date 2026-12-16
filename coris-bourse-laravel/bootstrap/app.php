@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureActiveUserSession;
+use App\Http\Middleware\EnsureInvestorActivated;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             'permission' => EnsurePermission::class,
             'session.active' => EnsureActiveUserSession::class,
+            'investor.activated' => EnsureInvestorActivated::class,
         ]);
 
         // All API routes that rely on the browser session live in routes/web.php

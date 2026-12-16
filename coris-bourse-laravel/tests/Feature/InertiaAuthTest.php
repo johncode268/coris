@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Socialite\Contracts\Provider;
@@ -92,9 +93,26 @@ class InertiaAuthTest extends TestCase
         $this->assertAuthenticatedAs($staff);
     }
 
-    public function test_registration_creates_a_login_ready_account_without_otp(): void
+    public function test_registration_starts_activation_checkout_before_dashboard_access(): void
     {
-        $response = $this->post('/register', [
+        config([
+            'coris.saspay.enabled' => true,
+            'coris.saspay.xof_confirmed' => true,
+            'coris.saspay.secret_key' => 'sk_test_local',
+            'coris.saspay.base_url' => 'https://sandbox-api.saspay.me/api/v1',
+        ]);
+        Http::fake([
+            'sandbox-api.saspay.me/*' => Http::response([
+                'success' => true,
+                'data' => [
+                    'id' => 'checkout-session-123',
+                    'checkout_url' => 'https://checkout.saspay.me/session/123',
+                    'status' => 'PENDING',
+                ],
+            ]),
+        ]);
+
+        $response = $this->withHeaders(['X-Inertia' => 'true'])->post('/register', [
             'full_name' => 'Awa Traoré',
             'email' => 'awa.traore@example.test',
             'phone' => '+2250700000000',
@@ -105,18 +123,63 @@ class InertiaAuthTest extends TestCase
             'terms_accepted' => true,
         ]);
 
-        $response->assertRedirect('/login');
+        $response
+            ->assertStatus(409)
+            ->assertHeader('X-Inertia-Location', 'https://checkout.saspay.me/session/123');
 
         $user = User::query()->where('email', 'awa.traore@example.test')->first();
         $this->assertNotNull($user);
-        $this->assertSame('created', $user->status->value);
+        $this->assertSame('activation_pending', $user->status->value);
         $this->assertDatabaseHas('accounts', ['user_id' => $user->id, 'status' => 'pending']);
+        $this->assertAuthenticatedAs($user);
+        $this->assertDatabaseHas('deposits', [
+            'user_id' => $user->id,
+            'purpose' => 'activation',
+            'amount_xof' => 100000,
+            'currency' => 'XOF',
+        ]);
+
+    }
+
+    public function test_pending_investor_login_redirects_to_activation_instead_of_dashboard(): void
+    {
+        $investor = $this->createUser([
+            'email' => 'pending@example.test',
+            'role' => 'investor',
+            'status' => 'activation_pending',
+        ]);
 
         $this->post('/login', [
-            'identifier' => $user->email,
+            'identifier' => $investor->email,
             'password' => 'MotDePasse!2345',
-        ])->assertRedirect('/investor/dashboard');
+        ])->assertRedirect('/investor/activation');
+
+        $this->assertAuthenticatedAs($investor);
+    }
+
+    public function test_registration_keeps_account_in_activation_when_payment_provider_is_unavailable(): void
+    {
+        config([
+            'coris.saspay.enabled' => false,
+            'coris.saspay.xof_confirmed' => false,
+        ]);
+
+        $this->post('/register', [
+            'full_name' => 'Awa Traoré',
+            'email' => 'awa.offline@example.test',
+            'phone' => '+2250700000000',
+            'country_code' => 'CI',
+            'locale' => 'fr',
+            'password' => 'MotDePasse!2345',
+            'password_confirmation' => 'MotDePasse!2345',
+            'terms_accepted' => true,
+        ])->assertRedirect('/investor/activation');
+
+        $user = User::query()->where('email', 'awa.offline@example.test')->firstOrFail();
         $this->assertAuthenticatedAs($user);
+        $this->assertSame('created', $user->status->value);
+        $this->assertDatabaseHas('accounts', ['user_id' => $user->id, 'status' => 'pending']);
+        $this->assertDatabaseCount('deposits', 0);
     }
 
     public function test_registration_uses_a_clear_message_when_terms_are_not_accepted(): void
@@ -173,7 +236,7 @@ class InertiaAuthTest extends TestCase
         $provider->shouldReceive('user')->once()->andReturn($googleUser);
         Socialite::shouldReceive('driver')->with('google')->once()->andReturn($provider);
 
-        $this->get('/auth/google/callback')->assertRedirect('/investor/dashboard');
+        $this->get('/auth/google/callback')->assertRedirect('/investor/activation');
 
         $user = User::query()->where('email', 'awa@example.test')->firstOrFail();
         $this->assertSame('investor', $user->role->value);
@@ -183,8 +246,9 @@ class InertiaAuthTest extends TestCase
         $this->assertDatabaseHas('accounts', ['user_id' => $user->id, 'status' => 'pending']);
         $this->assertAuthenticatedAs($user);
 
-        $this->get('/investor/dashboard')->assertInertia(
-            fn (Assert $page) => $page->where('auth.activation.phone_required', true),
+        $this->get('/investor/activation')->assertInertia(
+            fn (Assert $page) => $page->component('Portal/Activation')
+                ->where('auth.activation.phone_required', true),
         );
     }
 

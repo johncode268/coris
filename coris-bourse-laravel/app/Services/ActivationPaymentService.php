@@ -91,10 +91,10 @@ class ActivationPaymentService
                 ->where('purpose', 'activation')
                 ->whereIn('status', ['initiated', 'pending'])
                 ->lockForUpdate()
-                ->exists();
+                ->first();
 
             if ($pending) {
-                throw new PaymentServiceException('activation_payment_pending', 409, 'Une tentative de dépôt est déjà en cours. Vérifie son état avant d’en créer une autre.');
+                return $pending;
             }
 
             $deposit = Deposit::query()->create([
@@ -310,8 +310,7 @@ class ActivationPaymentService
                 $rejection = 'payment_not_found';
             } elseif ($deposit->provider !== SaspayClient::PROVIDER || ! in_array($deposit->purpose, ['activation', 'general'], true)) {
                 $rejection = 'payment_purpose_mismatch';
-            } elseif (! hash_equals($deposit->public_reference, $providerReference)
-                || ($deposit->provider_reference !== null && ! hash_equals($deposit->provider_reference, $providerReference))) {
+            } elseif (! hash_equals($deposit->provider_reference ?? $deposit->public_reference, $providerReference)) {
                 $rejection = 'provider_reference_mismatch';
             } elseif (($currency !== null && strtoupper($currency) !== 'XOF') || $deposit->currency !== 'XOF'
                 || ($amountXof !== null && $amountXof !== (int) $deposit->amount_xof)

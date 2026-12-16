@@ -62,7 +62,7 @@ SASPAY_XOF_CONFIRMED=false
 SASPAY_BASE_URL=https://sandbox-api.saspay.me/api/v1
 SASPAY_SECRET_KEY=sk_test_...
 SASPAY_WEBHOOK_SECRET=...
-SASPAY_RETURN_URL=https://portail.coris-bourse.com/investor/kyc
+SASPAY_RETURN_URL=https://portail.coris-bourse.com/investor/activation
 SASPAY_TIMEOUT_SECONDS=15
 SASPAY_PAYOUT_ENABLED=false
 SASPAY_PAYOUT_FEES_CONFIRMED=false
@@ -77,6 +77,10 @@ Règles :
 
 - `SASPAY_ENABLED` et `SASPAY_XOF_CONFIRMED` restent `false` jusqu'à validation
   du compte marchand et des tests sandbox.
+- À l'inscription, le compte reste limité à la page d'activation jusqu'à la
+  confirmation vérifiée du dépôt initial de 100 000 XOF. Configurez le webhook
+  Saspay sur `/api/v1/payment/saspay-callback` ; le retour navigateur ne confirme
+  jamais un paiement à lui seul.
 - Les clés `sk_live_…` ne doivent jamais apparaître dans le dépôt ni dans un
   bundle JS. Une clé ayant séjourné dans un fichier local doit être révoquée.
 - `APP_DEBUG=false` en production, sans exception.

@@ -4,11 +4,16 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Api\RegistrationController;
 use App\Http\Controllers\Controller;
-use Illuminate\Http\RedirectResponse;
+use App\Models\User;
+use App\Services\ActivationPaymentService;
+use App\Services\AuthService;
+use App\Services\PaymentServiceException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
-use Inertia\Response;
+use Inertia\Response as InertiaResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class RegisteredUserController extends Controller
 {
@@ -16,7 +21,7 @@ class RegisteredUserController extends Controller
         private readonly RegistrationController $registration,
     ) {}
 
-    public function create(): Response
+    public function create(): InertiaResponse
     {
         return Inertia::render('Auth/Register', [
             'countries' => [
@@ -40,8 +45,11 @@ class RegisteredUserController extends Controller
             && (string) config('services.google.client_secret', '') !== '';
     }
 
-    public function store(Request $request): RedirectResponse
-    {
+    public function store(
+        Request $request,
+        AuthService $auth,
+        ActivationPaymentService $activationPayment,
+    ): Response {
         $request->validate([
             'password_confirmation' => ['required', 'same:password'],
         ]);
@@ -56,8 +64,25 @@ class RegisteredUserController extends Controller
             ]);
         }
 
+        $email = strtolower(trim((string) $request->input('email')));
+        $user = User::query()->where('email', $email)->firstOrFail();
+
+        $auth->loginUser($request, $user);
+
+        try {
+            $payment = $activationPayment->start($user, (string) Str::uuid());
+        } catch (PaymentServiceException $error) {
+            return redirect()
+                ->route('investor.activation')
+                ->with('error', $error->getMessage());
+        }
+
+        if (is_string($payment['checkout_url']) && $payment['checkout_url'] !== '') {
+            return Inertia::location($payment['checkout_url']);
+        }
+
         return redirect()
-            ->route('login')
-            ->with('status', 'Votre compte est créé. Connectez-vous pour commencer son activation.');
+            ->route('investor.activation')
+            ->with('status', 'Votre dépôt est préparé. Vous pourrez reprendre le paiement depuis cette page.');
     }
 }

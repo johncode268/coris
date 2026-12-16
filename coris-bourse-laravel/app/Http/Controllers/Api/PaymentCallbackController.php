@@ -8,6 +8,7 @@ use App\Services\RateLimitService;
 use App\Services\Saspay\SaspayClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 /**
  * Réception des webhooks Saspay.
@@ -84,16 +85,34 @@ class PaymentCallbackController
             ], 400);
         }
 
-        $deposit = Deposit::query()
+        $depositReference = is_array($data['metadata'] ?? null)
+            ? ($data['metadata']['deposit_reference'] ?? null)
+            : null;
+        $depositByMetadata = is_string($depositReference) && Str::isUuid($depositReference)
+            ? Deposit::query()
+                ->where('provider', SaspayClient::PROVIDER)
+                ->where('public_reference', $depositReference)
+                ->first()
+            : null;
+        $depositByTransaction = Deposit::query()
             ->where('provider', SaspayClient::PROVIDER)
             ->where('provider_transaction_id', $transactionId)
             ->first();
 
+        if ($depositByMetadata !== null
+            && $depositByTransaction !== null
+            && $depositByMetadata->id !== $depositByTransaction->id) {
+            return response()->json([
+                'error' => 'callback_reference_mismatch',
+                'message' => 'La transaction ne correspond pas au dépôt associé.',
+            ], 409);
+        }
+
+        $deposit = $depositByMetadata ?? $depositByTransaction;
+
         if (! $deposit) {
-            // Un webhook peut arriver avant la première interrogation de
-            // statut : on ne peut alors rattacher la transaction à aucun
-            // dépôt de façon sûre. On l'acquitte ; la vérification de statut
-            // côté portail fera le rapprochement.
+            // Without the checkout metadata or an existing transaction mapping,
+            // the payment cannot be safely matched to an internal deposit.
             return response()->json(['ok' => true, 'status' => 'unmatched']);
         }
 

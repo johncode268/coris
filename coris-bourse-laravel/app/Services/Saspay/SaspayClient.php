@@ -74,7 +74,7 @@ class SaspayClient
             ],
         ];
 
-        $data = $this->request('POST', '/checkout-sessions/', $payload);
+        $data = $this->request('POST', '/checkout-sessions/', $payload, $deposit->public_reference);
         $id = $this->stringField($data, ['id']);
         $checkoutUrl = $this->stringField($data, ['checkout_url']);
 
@@ -257,7 +257,7 @@ class SaspayClient
             return $configured;
         }
 
-        $path = $deposit->purpose === 'activation' ? '/investor/kyc' : '/investor/deposits';
+        $path = $deposit->purpose === 'activation' ? '/investor/activation' : '/investor/deposits';
 
         return rtrim((string) config('app.url'), '/').$path;
     }

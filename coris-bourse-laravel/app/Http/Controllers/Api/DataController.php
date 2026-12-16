@@ -46,6 +46,14 @@ class DataController
                 ], 401);
             }
 
+            if ($user->isInvestor() && ! $user->hasCompletedActivation()) {
+                return response()->json([
+                    'error' => 'activation_required',
+                    'message' => 'Confirmez votre dépôt d’activation avant d’accéder à cette fonction.',
+                    'activation_url' => route('investor.activation'),
+                ], 403);
+            }
+
             if (! $this->rbac->hasPermission($user, $permission)) {
                 return response()->json([
                     'error' => 'permission_denied',

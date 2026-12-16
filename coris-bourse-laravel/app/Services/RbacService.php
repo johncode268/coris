@@ -53,6 +53,10 @@ class RbacService
             return [];
         }
 
+        if ($role === Role::Investor && ! $user->hasCompletedActivation()) {
+            return [];
+        }
+
         if ($role === Role::SuperAdmin) {
             return ['*'];
         }
@@ -80,6 +84,10 @@ class RbacService
         $role = $user->role;
 
         if (! $role instanceof Role) {
+            return false;
+        }
+
+        if ($role === Role::Investor && ! $user->hasCompletedActivation()) {
             return false;
         }
 

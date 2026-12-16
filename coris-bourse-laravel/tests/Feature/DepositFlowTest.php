@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\Deposit;
 use App\Models\User;
 use App\Services\ActivationPaymentService;
+use App\Services\PaymentServiceException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -90,6 +92,97 @@ class DepositFlowTest extends TestCase
         $this->assertDatabaseCount('deposits', 0);
     }
 
+    public function test_activation_payment_retry_reuses_reserved_deposit_after_provider_failure(): void
+    {
+        config([
+            'coris.saspay.enabled' => true,
+            'coris.saspay.xof_confirmed' => true,
+            'coris.saspay.secret_key' => 'sk_test_local',
+            'coris.saspay.base_url' => 'https://sandbox-api.saspay.me/api/v1',
+        ]);
+        Http::fakeSequence('sandbox-api.saspay.me/*')
+            ->push(['success' => false, 'error' => ['code' => 'unavailable']], 503)
+            ->push([
+                'success' => true,
+                'data' => [
+                    'id' => 'checkout-session-retry',
+                    'checkout_url' => 'https://checkout.saspay.me/session/retry',
+                    'status' => 'PENDING',
+                ],
+            ]);
+
+        $investor = $this->createUser([
+            'role' => 'investor',
+            'status' => 'activation_pending',
+            'phone_e164' => '+2250700000000',
+        ]);
+        $service = $this->app->make(ActivationPaymentService::class);
+
+        try {
+            $service->start($investor, (string) Str::uuid());
+            $this->fail('The provider failure should be surfaced to the caller.');
+        } catch (PaymentServiceException $error) {
+            $this->assertSame('payment_provider_unavailable', $error->errorCode);
+        }
+
+        $reserved = Deposit::query()->where('user_id', $investor->id)->firstOrFail();
+        $this->assertSame('initiated', $reserved->status->value);
+
+        $payment = $service->start($investor, (string) Str::uuid());
+
+        $this->assertSame($reserved->public_reference, $payment['public_reference']);
+        $this->assertSame('https://checkout.saspay.me/session/retry', $payment['checkout_url']);
+        $this->assertDatabaseCount('deposits', 1);
+        Http::assertSentCount(2);
+    }
+
+    public function test_server_status_check_confirms_activation_using_checkout_reference(): void
+    {
+        config([
+            'coris.saspay.enabled' => true,
+            'coris.saspay.xof_confirmed' => true,
+            'coris.saspay.secret_key' => 'sk_test_local',
+            'coris.saspay.base_url' => 'https://sandbox-api.saspay.me/api/v1',
+        ]);
+        Http::fakeSequence('sandbox-api.saspay.me/*')
+            ->push([
+                'success' => true,
+                'data' => [
+                    'status' => 'COMPLETED',
+                    'transaction_id' => 'transaction-status-123',
+                ],
+            ])
+            ->push([
+                'success' => true,
+                'data' => [
+                    'id' => 'transaction-status-123',
+                    'status' => 'SUCCESS',
+                    'requested_amount' => 100000,
+                    'currency' => 'XOF',
+                ],
+            ]);
+
+        $investor = $this->createUser([
+            'role' => 'investor',
+            'status' => 'activation_pending',
+            'phone_e164' => '+2250700000000',
+        ]);
+        $deposit = $this->deposit($investor, 'activation', 100000, 100000);
+        $deposit->forceFill([
+            'provider_reference' => 'checkout-session-status-123',
+            'checkout_url' => 'https://checkout.saspay.me/session/status-123',
+            'status' => 'pending',
+        ])->save();
+
+        $this->actingAsWithActiveSession($investor)
+            ->getJson('/api/v1/investor/activation-payment-status.php?reference='.$deposit->public_reference)
+            ->assertOk()
+            ->assertJsonPath('status', 'confirmed');
+
+        $this->assertSame('active', $investor->refresh()->status->value);
+        Http::assertSentCount(2);
+    }
+
     public function test_activation_revenue_is_recognized_on_provider_confirmation_before_kyc(): void
     {
         $investor = $this->createUser(['role' => 'investor', 'status' => 'activation_pending']);
@@ -127,6 +220,10 @@ class DepositFlowTest extends TestCase
         // Aucun crédit du portefeuille client : le dépôt d'activation est une recette.
         $this->assertSame(0, $this->walletBalance($investor->id));
         $this->assertSame('active', $investor->refresh()->status->value);
+
+        $this->actingAsWithActiveSession($investor)
+            ->get('/investor/dashboard')
+            ->assertOk();
     }
 
     public function test_confirmed_general_deposit_credits_wallet_once(): void

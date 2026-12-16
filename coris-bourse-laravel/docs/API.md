@@ -248,6 +248,9 @@ X-Webhook-Event: transaction.success
 Le corps brut est vérifié (`HMAC-SHA256(timestamp.body, SASPAY_WEBHOOK_SECRET)`,
 tolérance ±300 s). Un événement valide est **revérifié** via
 `GET /payments/{id}/verify/` avant toute écriture.
+Le checkout transmet `metadata.deposit_reference` pour rattacher le premier
+webhook au dépôt même si son identifiant de transaction n'a pas encore été
+enregistré par une vérification côté portail.
 
 | Situation | Réponse |
 |---|---|
